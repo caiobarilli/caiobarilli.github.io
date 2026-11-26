@@ -9,9 +9,10 @@
 
 export const ASK_LLM_ENABLED = false;
 
-// Endpoint das respostas LLM no backend. As credenciais moram só no backend —
-// nenhuma chave passa pelo front. Ex.: "https://mcp.caiobarilli.workers.dev/ask"
-export const ASK_LLM_ENDPOINT = "";
+// Endpoint das respostas LLM no backend (POST /ask no Worker do Pizza Steve,
+// contrato fechado na coordenação). As credenciais moram só no backend —
+// nenhuma chave passa pelo front.
+export const ASK_LLM_ENDPOINT: string = "https://mcp.caiobarilli.workers.dev/ask";
 
 export const ASK_LLM_TIMEOUT_MS = 30_000;
 

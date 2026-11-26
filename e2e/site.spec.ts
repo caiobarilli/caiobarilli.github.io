@@ -673,7 +673,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     await expect(menu).toBeVisible();
 
     const options = menu.getByRole("option");
-    await expect(options).toHaveCount(4);
+    await expect(options).toHaveCount(3);
     const staticOption = menu.getByTestId("ask-provider-static");
     await expect(staticOption).toBeFocused();
     await expect(staticOption).toHaveAttribute("aria-selected", "true");
@@ -681,16 +681,16 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     await expect(staticOption).toContainText("sem IA, sem cota");
     await expect(menu).toContainText("// com IA · cota variável · fallback avisado");
 
-    for (const id of ["cloudflare", "groq", "gemini"]) {
+    for (const id of ["cloudflare", "groq"]) {
       const option = menu.getByTestId(`ask-provider-${id}`);
       await expect(option).toHaveAttribute("aria-disabled", "true");
-      await expect(option).toContainText("a confirmar");
+      await expect(option).toContainText("zero retenção");
       await expect(option).toContainText("indisponível");
     }
 
     // Teclado: End/Home, setas com wrap; indisponível recebe foco mas não é selecionado
     await page.keyboard.press("End");
-    await expect(menu.getByTestId("ask-provider-gemini")).toBeFocused();
+    await expect(menu.getByTestId("ask-provider-groq")).toBeFocused();
     await page.keyboard.press("ArrowDown"); // wrap para o primeiro
     await expect(menu.getByTestId("ask-provider-static")).toBeFocused();
     await page.keyboard.press("ArrowDown");

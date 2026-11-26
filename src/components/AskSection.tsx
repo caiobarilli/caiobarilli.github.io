@@ -78,12 +78,17 @@ const PROVIDER_NAMES: Record<AskProviderId, string> = {
   static: "Static MCP",
   cloudflare: "Workers AI",
   groq: "Groq",
-  gemini: "Gemini",
+};
+
+// Nome completo usado no aviso de privacidade contextual do modo IA (sub da seção).
+const PROVIDER_SUB_NAMES: Record<AskProviderId, string> = {
+  static: "Static MCP",
+  cloudflare: "Cloudflare Workers AI",
+  groq: "Groq (openai/gpt-oss-120b)",
 };
 
 const PROVIDER_VENDORS: Partial<Record<AskProviderId, string>> = {
   cloudflare: "Cloudflare",
-  gemini: "API",
 };
 
 const MENU_BASE =
@@ -141,16 +146,9 @@ function ProviderIcon({ id }: { id: AskProviderId }): ReactNode {
       </svg>
     );
   }
-  if (id === "groq") {
-    return (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <path d="M12 2a10 10 0 1 0 10 10 10 10 0 0 0-10-10Zm0 4.8a5.2 5.2 0 0 1 0 10.4 5.2 5.2 0 0 1 0-10.4Zm0 2.6a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2Z" />
-      </svg>
-    );
-  }
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81" />
+      <path d="M12 2a10 10 0 1 0 10 10 10 10 0 0 0-10-10Zm0 4.8a5.2 5.2 0 0 1 0 10.4 5.2 5.2 0 0 1 0-10.4Zm0 2.6a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2Z" />
     </svg>
   );
 }
@@ -403,7 +401,10 @@ export function AskSection({ locale, questions, labels }: Props) {
 
   const isLoading = state.status === "loading";
   const selectedProvider = getAskProvider(via) ?? getAskProvider(ASK_DEFAULT_PROVIDER)!;
-  const activeSub = via === "static" ? labels.sub : labels.subAi;
+  const activeSub =
+    via === "static"
+      ? labels.sub
+      : labels.subAi.replace("{provider}", PROVIDER_SUB_NAMES[via] ?? via);
   const fallbackReasonLabel = (reason: AskFallbackReason): string =>
     reason === "quota"
       ? labels.fallbackReasonQuota

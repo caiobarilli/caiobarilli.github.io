@@ -85,6 +85,7 @@ export async function askLlm(params: AskLlmParams): Promise<AskLlmResult> {
   cancel();
 
   if (response.status === 429) throw new AskLlmError("quota", "provider quota exceeded");
+  if (response.status === 504) throw new AskLlmError("timeout", "upstream timeout");
   if (!response.ok) throw new AskLlmError("unavailable", `endpoint responded ${response.status}`);
 
   let payload: unknown;
@@ -106,8 +107,17 @@ export async function askLlm(params: AskLlmParams): Promise<AskLlmResult> {
 
   const sources = Array.isArray(body.sources)
     ? body.sources.flatMap((item) => {
-        const src = item as { label?: unknown; url?: unknown };
-        return typeof src.label === "string" && typeof src.url === "string" ? [{ label: src.label, url: src.url }] : [];
+        // Contrato do POST /ask: { tool, ref } (ref = caminho ou URL do site).
+        // { label, url } também é aceito — a UI consome o par normalizado.
+        const src = item as { label?: unknown; url?: unknown; tool?: unknown; ref?: unknown };
+        if (typeof src.label === "string" && typeof src.url === "string") {
+          return [{ label: src.label, url: src.url }];
+        }
+        if (typeof src.tool === "string" && typeof src.ref === "string") {
+          const url = /^https?:\/\//.test(src.ref) ? src.ref : `https://caiobarilli.github.io${src.ref}`;
+          return [{ label: src.tool, url }];
+        }
+        return [];
       })
     : [];
 

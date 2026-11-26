@@ -77,6 +77,23 @@ describe("askLlm client (V2 modo IA)", () => {
     expect((malformed as AskLlmError).reason).toBe("unavailable");
   });
 
+  it("throws reason=timeout on 504 and normalizes {tool, ref} sources from the POST /ask contract", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 504 })));
+    const timeout = await askLlm({ endpoint: ENDPOINT, question: "q", locale: "pt-br", provider: "cloudflare" }).catch((e: unknown) => e);
+    expect((timeout as AskLlmError).reason).toBe("timeout");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonOk({
+        answer: "Resposta.",
+        provider: "cloudflare",
+        sources: [{ tool: "get_project", ref: "/pt-br/projects/keeptask/" }],
+      })),
+    );
+    const result = await askLlm({ endpoint: ENDPOINT, question: "q", locale: "pt-br", provider: "cloudflare" });
+    expect(result.sources).toEqual([{ label: "get_project", url: "https://caiobarilli.github.io/pt-br/projects/keeptask/" }]);
+  });
+
   it("throws reason=network on fetch failure and reason=timeout on abort without user signal", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("down")));
     const network = await askLlm({ endpoint: ENDPOINT, question: "q", locale: "pt-br", provider: "groq" }).catch((e: unknown) => e);
