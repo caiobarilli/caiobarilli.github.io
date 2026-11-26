@@ -661,6 +661,134 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     );
   });
 
+  test("provider selector --via keeps Static MCP default, shows AI providers unavailable, and is keyboard accessible", async ({ page }) => {
+    await page.goto("/pt-br/");
+    const trigger = page.getByTestId("ask-via-trigger");
+    await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Static MCP, --via=static");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    await trigger.click();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const menu = page.getByRole("listbox", { name: "provedor de resposta" });
+    await expect(menu).toBeVisible();
+
+    const options = menu.getByRole("option");
+    await expect(options).toHaveCount(4);
+    const staticOption = menu.getByTestId("ask-provider-static");
+    await expect(staticOption).toBeFocused();
+    await expect(staticOption).toHaveAttribute("aria-selected", "true");
+    await expect(staticOption).toContainText("sempre disponível");
+    await expect(staticOption).toContainText("sem IA, sem cota");
+    await expect(menu).toContainText("// com IA · cota variável · fallback avisado");
+
+    for (const id of ["cloudflare", "groq", "gemini"]) {
+      const option = menu.getByTestId(`ask-provider-${id}`);
+      await expect(option).toHaveAttribute("aria-disabled", "true");
+      await expect(option).toContainText("a confirmar");
+      await expect(option).toContainText("indisponível");
+    }
+
+    // Teclado: End/Home, setas com wrap; indisponível recebe foco mas não é selecionado
+    await page.keyboard.press("End");
+    await expect(menu.getByTestId("ask-provider-gemini")).toBeFocused();
+    await page.keyboard.press("ArrowDown"); // wrap para o primeiro
+    await expect(menu.getByTestId("ask-provider-static")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByTestId("ask-provider-cloudflare")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Static MCP, --via=static");
+
+    await page.keyboard.press("Escape");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toBeFocused();
+
+    // Clique fora fecha sem trocar a escolha
+    await trigger.click();
+    await page.getByRole("heading", { name: "Pergunte sobre mim" }).click();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Static MCP, --via=static");
+  });
+
+  test("provider selector menu labels match the EN locale", async ({ page }) => {
+    await page.goto("/en/");
+    const trigger = page.getByTestId("ask-via-trigger");
+    await expect(trigger).toHaveAttribute("aria-label", "Answer provider: Static MCP, --via=static");
+    await trigger.click();
+    const menu = page.getByRole("listbox", { name: "answer provider" });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByTestId("ask-provider-static")).toContainText("always available");
+    await expect(menu.getByTestId("ask-provider-static")).toContainText("deterministic routing");
+    await expect(menu).toContainText("// with AI · variable quota · fallback announced");
+    await expect(menu.getByTestId("ask-provider-groq")).toContainText("unavailable");
+  });
+
+  test("provider menu becomes a bottom sheet on mobile and static stays the default", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 720 });
+    await page.goto("/pt-br/");
+    await page.getByTestId("ask-via-trigger").click();
+    const menu = page.getByTestId("ask-provider-menu");
+    await expect(menu).toBeVisible();
+    await page.waitForTimeout(250); // deixa o keyframe de entrada (140ms) terminar
+    const box = await menu.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y + box!.height).toBeGreaterThanOrEqual(718); // colada no fundo da viewport
+    expect(box!.x).toBeLessThanOrEqual(1); // largura total
+    expect(box!.width).toBe(390);
+  });
+
+  test("AI provider kept while unavailable answers via static with an announced fallback (mocked MCP)", async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem("ask-provider", "groq"));
+    await page.goto("/pt-br/");
+    const trigger = page.getByTestId("ask-via-trigger");
+    await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Groq, --via=groq");
+
+    // A escolha explícita é mantida e o estado de indisponibilidade fica visível
+    await trigger.click();
+    await expect(page.getByTestId("ask-provider-groq")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("ask-provider-groq")).toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Escape");
+
+    // Mock local do MCP (não é chamada real) — o fluxo determinístico responde
+    await page.route("https://mcp.caiobarilli.workers.dev/mcp", async (route) => {
+      const payload = {
+        jsonrpc: "2.0",
+        id: 2,
+        result: {
+          structuredContent: {
+            meta: { lang: "pt-br", source_url: "https://caiobarilli.github.io/pt-br/projects/keeptask/" },
+            data: {
+              title: "Keeptask",
+              year: "2024–2026",
+              summary: "Plataforma B2B em Laravel com app nativo.",
+              stack: ["PHP", "Laravel", "Livewire"],
+              links: { case_study: "https://caiobarilli.github.io/pt-br/projects/keeptask/" },
+            },
+          },
+        },
+      };
+      await route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: `event: message\ndata: ${JSON.stringify(payload)}\n\n`,
+      });
+    });
+
+    await page.locator("#ask-input").fill("O que é o Keeptask?");
+    await page.locator("section#ask button[type=submit]").click();
+    const answerPanel = page.getByTestId("ask-output-answer");
+    await expect(answerPanel).toBeVisible();
+    await expect(answerPanel).toContainText("Keeptask");
+    await expect(answerPanel).toContainText("mcp · get_project");
+
+    // Fallback NUNCA silencioso: aviso permanente na resposta, sem trocar a escolha
+    const fallback = page.getByTestId("ask-fallback");
+    await expect(fallback).toBeVisible();
+    await expect(fallback).toContainText("fallback: groq estava indisponível");
+    await expect(fallback).toContainText("respondido via static mcp");
+    await expect(fallback).toContainText("Sua escolha continua no seletor");
+    await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Groq, --via=groq");
+  });
+
   test("Connect MCP floating menu is home-only, supports keyboard Escape, and copies endpoint", async ({ page, context, isMobile }) => {
     // Absent on non-home pages
     await page.goto("/pt-br/projects/");

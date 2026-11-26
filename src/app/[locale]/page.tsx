@@ -92,6 +92,23 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
             card1Answer: s("askCard1Answer"),
             card2Question: s("askCard2Question"),
             card2Answer: s("askCard2Answer"),
+            subAi: s("askSubAi"),
+            viaAriaPrefix: s("askViaAriaPrefix"),
+            viaMenuLabel: s("askViaMenuLabel"),
+            viaStaticBadge: s("askViaStaticBadge"),
+            viaStaticDesc: s("askViaStaticDesc"),
+            viaAiDivider: s("askViaAiDivider"),
+            viaLlmDesc: s("askViaLlmDesc"),
+            viaUnavailableBadge: s("askViaUnavailableBadge"),
+            viaMenuFoot: s("askViaMenuFoot"),
+            viaOutputAiPrefix: s("askViaOutputAiPrefix"),
+            fallbackLine: s("askFallbackLine"),
+            fallbackReasonQuota: s("askFallbackReasonQuota"),
+            fallbackReasonTimeout: s("askFallbackReasonTimeout"),
+            fallbackReasonNetwork: s("askFallbackReasonNetwork"),
+            fallbackReasonUnavailable: s("askFallbackReasonUnavailable"),
+            aiErrorTitle: s("askAiErrorTitle"),
+            aiErrorBody: s("askAiErrorBody"),
           }}
         />
 

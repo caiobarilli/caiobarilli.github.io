@@ -1,0 +1,21 @@
+// Feature flag do modo IA da V2 ("Pergunte sobre mim").
+//
+// OFF até que: (a) o endpoint LLM do backend (Worker com credenciais) exista,
+// (b) o FinOps valide o provider free com hard cap garantido de custo zero e
+// (c) o Maintainer autorize a ativação.
+//
+// O Static MCP (roteamento determinístico da V1) NÃO depende desta flag:
+// é o padrão e permanece sempre disponível.
+
+export const ASK_LLM_ENABLED = false;
+
+// Endpoint das respostas LLM no backend. As credenciais moram só no backend —
+// nenhuma chave passa pelo front. Ex.: "https://mcp.caiobarilli.workers.dev/ask"
+export const ASK_LLM_ENDPOINT = "";
+
+export const ASK_LLM_TIMEOUT_MS = 30_000;
+
+export const ASK_MAX_QUESTION_CHARS = 500;
+
+// Chave de persistência da escolha explícita do visitante (parecer do Design).
+export const ASK_PROVIDER_STORAGE_KEY = "ask-provider";
