@@ -14,10 +14,10 @@ export function resolveAskConfig(env: {
   llmEnabled?: string;
   llmEndpoint?: string;
 }): { llmEnabled: boolean; llmEndpoint: string } {
-  if (env.nodeEnv !== "development") {
-    return { llmEnabled: false, llmEndpoint: DEFAULT_ASK_LLM_ENDPOINT };
-  }
   const llmEnabled = env.llmEnabled === "true" || env.llmEnabled === "1";
+  if (env.nodeEnv !== "development") {
+    return { llmEnabled, llmEndpoint: DEFAULT_ASK_LLM_ENDPOINT };
+  }
   const customEndpoint = env.llmEndpoint?.trim();
   return {
     llmEnabled,
@@ -32,7 +32,10 @@ const askConfig =
         llmEnabled: process.env.NEXT_PUBLIC_ASK_LLM_ENABLED,
         llmEndpoint: process.env.NEXT_PUBLIC_ASK_LLM_ENDPOINT,
       })
-    : resolveAskConfig({ nodeEnv: "production" });
+    : resolveAskConfig({
+        nodeEnv: "production",
+        llmEnabled: process.env.NEXT_PUBLIC_ASK_LLM_ENABLED,
+      });
 
 export const ASK_LLM_ENABLED: boolean = askConfig.llmEnabled;
 
