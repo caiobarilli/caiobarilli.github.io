@@ -15,6 +15,7 @@ export type AskLabels = {
   title: string;
   sub: string;
   subAi: string;
+  subAiDeepseek: string;
   placeholder: string;
   button: string;
   srHint: string;
@@ -41,6 +42,7 @@ export type AskLabels = {
   viaStaticDesc: string;
   viaAiDivider: string;
   viaLlmDesc: string;
+  viaDeepseekDesc: string;
   viaUnavailableBadge: string;
   viaMenuFoot: string;
   viaOutputAiPrefix: string;
@@ -78,6 +80,7 @@ const PROVIDER_NAMES: Record<AskProviderId, string> = {
   static: "Static MCP",
   cloudflare: "Workers AI",
   groq: "Groq",
+  deepseek: "DeepSeek",
 };
 
 // Nome completo usado no aviso de privacidade contextual do modo IA (sub da seção).
@@ -85,10 +88,12 @@ const PROVIDER_SUB_NAMES: Record<AskProviderId, string> = {
   static: "Static MCP",
   cloudflare: "Cloudflare Workers AI",
   groq: "Groq (openai/gpt-oss-120b)",
+  deepseek: "DeepSeek via OrcaRouter",
 };
 
 const PROVIDER_VENDORS: Partial<Record<AskProviderId, string>> = {
   cloudflare: "Cloudflare",
+  deepseek: "via OrcaRouter",
 };
 
 const MENU_BASE =
@@ -144,6 +149,13 @@ function ProviderIcon({ id }: { id: AskProviderId }): ReactNode {
       <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <path d="M16.5088 16.8447c.1405-.4834.0865-.9263-.152-1.253-.216-.2983-.5813-.4727-1.022-.4907l-8.6597-.1131a.152.152 0 0 1-.124-.0653.1572.1572 0 0 1-.0233-.1374.2365.2365 0 0 1 .2048-.1567l8.7377-.1131c1.0357-.0473 2.161-.886 2.5537-1.9142l.499-1.3021a.2953.2953 0 0 0 .0196-.166c-.5612-2.5066-2.798-4.3714-5.4703-4.3714-2.4702 0-4.5705 1.591-5.3224 3.8014a3.3258 3.3258 0 0 0-2.2942-.6453c-1.538.1524-2.7705 1.385-2.923 2.923a3.4214 3.4214 0 0 0 .079 1.3326c-.093.005-.181.0157-.266.03a.1171.1171 0 0 0-.0944.1386l.001.0006.0186.0932c.1465.7372.8956 1.347 1.6457 1.347h10.5804a.2443.2443 0 0 0 .235-.1709l.338-1.0173Z" />
       </svg>
+    );
+  }
+  if (id === "deepseek") {
+    return (
+      <span aria-hidden="true" className="font-mono text-[10px] font-semibold tracking-wide">
+        DS
+      </span>
     );
   }
   return (
@@ -404,7 +416,9 @@ export function AskSection({ locale, questions, labels }: Props) {
   const activeSub =
     via === "static"
       ? labels.sub
-      : labels.subAi.replace("{provider}", PROVIDER_SUB_NAMES[via] ?? via);
+      : via === "deepseek"
+        ? labels.subAiDeepseek.replace("{provider}", PROVIDER_SUB_NAMES[via] ?? via)
+        : labels.subAi.replace("{provider}", PROVIDER_SUB_NAMES[via] ?? via);
   const fallbackReasonLabel = (reason: AskFallbackReason): string =>
     reason === "quota"
       ? labels.fallbackReasonQuota
@@ -527,7 +541,11 @@ export function AskSection({ locale, questions, labels }: Props) {
                           )}
                         </span>
                         <span className="block text-[12px] leading-[1.4] text-faint">
-                          {provider.kind === "static" ? labels.viaStaticDesc : labels.viaLlmDesc}
+                          {provider.kind === "static"
+                            ? labels.viaStaticDesc
+                            : provider.id === "deepseek"
+                              ? labels.viaDeepseekDesc
+                              : labels.viaLlmDesc}
                         </span>
                       </span>
                       {!provider.available && (

@@ -1,14 +1,15 @@
 import { ASK_LLM_ENABLED, ASK_LLM_ENDPOINT } from "./config";
 
-// Registry de providers da V2 "Pergunte sobre mim" — decisão oficial do Maintainer:
-// Static MCP (padrão) + Cloudflare Workers AI (Main LLM) + Groq (reserva).
-// Gemini API Free está FORA da V2 (bloqueio do FinOps: uso de prompts de visitantes
-// para treino e proibição de servir free na EEA/Suíça/UK).
+// Registry de providers da V2 "Pergunte sobre mim" — pilha aprovada pelo Maintainer:
+// Static MCP (padrão) + Cloudflare Workers AI (main) + Groq (reserva) + DeepSeek via
+// OrcaRouter (opção adicional: indisponível até backend validado e autorização;
+// garantias de dados do roteador não auditadas). Gemini API Free FORA da V2
+// (bloqueio do FinOps: treino de prompts de visitantes e proibição EEA/Suíça/UK).
 //
 // Mecânica aqui; textos (nomes legíveis, descrições e motivos) ficam no
 // site.json via AskLabels — a UI adiciona providers sem reescrever a interface.
 
-export type AskProviderId = "static" | "cloudflare" | "groq";
+export type AskProviderId = "static" | "cloudflare" | "groq" | "deepseek";
 export type AskProviderKind = "static" | "llm";
 
 export type AskProvider = {
@@ -33,7 +34,7 @@ export const ASK_PROVIDERS: AskProvider[] = [
     available: true,
     unavailableReason: null,
   },
-  ...(["cloudflare", "groq"] as const).map((id) => ({
+  ...(["cloudflare", "groq", "deepseek"] as const).map((id) => ({
     id,
     kind: "llm" as const,
     available: llmLive,

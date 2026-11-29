@@ -673,7 +673,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     await expect(menu).toBeVisible();
 
     const options = menu.getByRole("option");
-    await expect(options).toHaveCount(3);
+    await expect(options).toHaveCount(4);
     const staticOption = menu.getByTestId("ask-provider-static");
     await expect(staticOption).toBeFocused();
     await expect(staticOption).toHaveAttribute("aria-selected", "true");
@@ -688,9 +688,14 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
       await expect(option).toContainText("indisponível");
     }
 
+    const deepseekOption = menu.getByTestId("ask-provider-deepseek");
+    await expect(deepseekOption).toHaveAttribute("aria-disabled", "true");
+    await expect(deepseekOption).toContainText("roteado pela OrcaRouter");
+    await expect(deepseekOption).toContainText("indisponível");
+
     // Teclado: End/Home, setas com wrap; indisponível recebe foco mas não é selecionado
     await page.keyboard.press("End");
-    await expect(menu.getByTestId("ask-provider-groq")).toBeFocused();
+    await expect(menu.getByTestId("ask-provider-deepseek")).toBeFocused();
     await page.keyboard.press("ArrowDown"); // wrap para o primeiro
     await expect(menu.getByTestId("ask-provider-static")).toBeFocused();
     await page.keyboard.press("ArrowDown");
@@ -720,6 +725,8 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     await expect(menu.getByTestId("ask-provider-static")).toContainText("deterministic routing");
     await expect(menu).toContainText("// with AI · variable quota · fallback announced");
     await expect(menu.getByTestId("ask-provider-groq")).toContainText("unavailable");
+    await expect(menu.getByTestId("ask-provider-deepseek")).toContainText("routed via OrcaRouter");
+    await expect(menu.getByTestId("ask-provider-deepseek")).toContainText("unavailable");
   });
 
   test("provider menu becomes a bottom sheet on mobile and static stays the default", async ({ page }) => {
