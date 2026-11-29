@@ -661,7 +661,12 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     );
   });
 
+  const askLlmEnabled =
+    process.env.NEXT_PUBLIC_ASK_LLM_ENABLED === "true" ||
+    process.env.NEXT_PUBLIC_ASK_LLM_ENABLED === "1";
+
   test("provider selector --via keeps Static MCP default, shows AI providers unavailable, and is keyboard accessible", async ({ page }) => {
+    test.skip(askLlmEnabled, "Covered by the flag-ON E2E test when NEXT_PUBLIC_ASK_LLM_ENABLED is active.");
     await page.goto("/pt-br/");
     const trigger = page.getByTestId("ask-via-trigger");
     await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Static MCP, --via=static");
@@ -715,6 +720,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
   });
 
   test("provider selector menu labels match the EN locale", async ({ page }) => {
+    test.skip(askLlmEnabled, "Covered by the flag-ON E2E test when NEXT_PUBLIC_ASK_LLM_ENABLED is active.");
     await page.goto("/en/");
     const trigger = page.getByTestId("ask-via-trigger");
     await expect(trigger).toHaveAttribute("aria-label", "Answer provider: Static MCP, --via=static");
@@ -744,6 +750,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
   });
 
   test("AI provider kept while unavailable answers via static with an announced fallback (mocked MCP)", async ({ page }) => {
+    test.skip(askLlmEnabled, "Covered by the flag-ON E2E test when NEXT_PUBLIC_ASK_LLM_ENABLED is active.");
     await page.addInitScript(() => window.localStorage.setItem("ask-provider", "groq"));
     await page.goto("/pt-br/");
     const trigger = page.getByTestId("ask-via-trigger");
@@ -793,6 +800,101 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     await expect(fallback).toContainText("fallback: groq estava indisponível");
     await expect(fallback).toContainText("respondido via static mcp");
     await expect(fallback).toContainText("Sua escolha continua no seletor");
+    await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Groq, --via=groq");
+  });
+
+  test("flag ON exposes all four selectable providers and calls production /ask endpoint (mocked)", async ({ page }) => {
+    test.skip(!askLlmEnabled, "Runs when built with NEXT_PUBLIC_ASK_LLM_ENABLED=true.");
+    await page.goto("/pt-br/");
+    const trigger = page.getByTestId("ask-via-trigger");
+    await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Static MCP, --via=static");
+
+    await trigger.click();
+    const menu = page.getByRole("listbox", { name: "provedor de resposta" });
+    await expect(menu.getByRole("option")).toHaveCount(4);
+    for (const id of ["static", "cloudflare", "groq", "deepseek"]) {
+      const option = menu.getByTestId(`ask-provider-${id}`);
+      await expect(option).not.toHaveAttribute("aria-disabled", "true");
+    }
+
+    await menu.getByTestId("ask-provider-deepseek").click();
+    await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: DeepSeek, --via=deepseek");
+
+    let calledUrl = "";
+    let calledBody: Record<string, unknown> | null = null;
+    await page.route("https://mcp.caiobarilli.workers.dev/ask", async (route) => {
+      calledUrl = route.request().url();
+      calledBody = JSON.parse(route.request().postData() ?? "{}") as Record<string, unknown>;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          answer: "Resposta sintetizada via DeepSeek em produção (mock).",
+          provider: "deepseek",
+          sources: [{ tool: "get_project", ref: "https://caiobarilli.github.io/pt-br/projects/keeptask/" }],
+          meta: { locale: "pt-br", model: "deepseek/deepseek-v4.1-flash-free" },
+        }),
+      });
+    });
+
+    await page.locator("#ask-input").fill("O que é o Keeptask?");
+    await page.locator("section#ask button[type=submit]").click();
+
+    const answerPanel = page.getByTestId("ask-output-answer");
+    await expect(answerPanel).toBeVisible();
+    await expect(answerPanel).toContainText("Resposta sintetizada via DeepSeek em produção (mock).");
+    expect(calledUrl).toBe("https://mcp.caiobarilli.workers.dev/ask");
+    expect(calledBody).toMatchObject({ provider: "deepseek", locale: "pt-br" });
+  });
+
+  test("flag ON announces fallback to static when production /ask returns 503 unavailable (mocked)", async ({ page }) => {
+    test.skip(!askLlmEnabled, "Runs when built with NEXT_PUBLIC_ASK_LLM_ENABLED=true.");
+    await page.addInitScript(() => window.localStorage.setItem("ask-provider", "groq"));
+    await page.goto("/pt-br/");
+    const trigger = page.getByTestId("ask-via-trigger");
+    await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Groq, --via=groq");
+
+    await page.route("https://mcp.caiobarilli.workers.dev/ask", async (route) => {
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "provider_unavailable" }),
+      });
+    });
+    await page.route("https://mcp.caiobarilli.workers.dev/mcp", async (route) => {
+      const payload = {
+        jsonrpc: "2.0",
+        id: 2,
+        result: {
+          structuredContent: {
+            meta: { lang: "pt-br", source_url: "https://caiobarilli.github.io/pt-br/projects/keeptask/" },
+            data: {
+              title: "Keeptask",
+              year: "2024–2026",
+              summary: "Plataforma B2B em Laravel com app nativo.",
+              stack: ["PHP", "Laravel", "Livewire"],
+              links: { case_study: "https://caiobarilli.github.io/pt-br/projects/keeptask/" },
+            },
+          },
+        },
+      };
+      await route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: `event: message\ndata: ${JSON.stringify(payload)}\n\n`,
+      });
+    });
+
+    await page.locator("#ask-input").fill("O que é o Keeptask?");
+    await page.locator("section#ask button[type=submit]").click();
+
+    const answerPanel = page.getByTestId("ask-output-answer");
+    await expect(answerPanel).toBeVisible();
+    await expect(answerPanel).toContainText("Keeptask");
+    const fallback = page.getByTestId("ask-fallback");
+    await expect(fallback).toBeVisible();
+    await expect(fallback).toContainText("fallback: groq estava indisponível");
+    await expect(fallback).toContainText("respondido via static mcp");
     await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Groq, --via=groq");
   });
 

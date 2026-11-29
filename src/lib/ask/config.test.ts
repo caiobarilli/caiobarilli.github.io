@@ -12,11 +12,10 @@ describe("ask local dev config & provider availability", () => {
     vi.resetModules();
   });
 
-  it("keeps LLM disabled and production endpoint locked outside development", () => {
+  it("defaults LLM to false and keeps production endpoint locked outside development", () => {
     expect(
       resolveAskConfig({
         nodeEnv: "production",
-        llmEnabled: "true",
         llmEndpoint: LOCAL_ENDPOINT,
       }),
     ).toEqual({
@@ -26,8 +25,19 @@ describe("ask local dev config & provider availability", () => {
 
     expect(
       resolveAskConfig({
-        nodeEnv: "test",
+        nodeEnv: "production",
         llmEnabled: "true",
+        llmEndpoint: LOCAL_ENDPOINT,
+      }),
+    ).toEqual({
+      llmEnabled: true,
+      llmEndpoint: PROD_ENDPOINT,
+    });
+
+    expect(
+      resolveAskConfig({
+        nodeEnv: "test",
+        llmEnabled: "false",
         llmEndpoint: LOCAL_ENDPOINT,
       }),
     ).toEqual({
@@ -36,7 +46,7 @@ describe("ask local dev config & provider availability", () => {
     });
   });
 
-  it("enables local endpoint and LLM flag only in development when explicitly set", () => {
+  it("enables local endpoint override only in development when explicitly set", () => {
     expect(resolveAskConfig({ nodeEnv: "development" })).toEqual({
       llmEnabled: false,
       llmEndpoint: PROD_ENDPOINT,
@@ -69,9 +79,9 @@ describe("ask local dev config & provider availability", () => {
     expect(ASK_PROVIDERS.every((p) => p.available && p.unavailableReason === null)).toBe(true);
   });
 
-  it("keeps AI providers unavailable in production even if NEXT_PUBLIC_ASK_LLM_* vars are present", async () => {
+  it("keeps AI providers unavailable in production when flag is off or unset", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("NEXT_PUBLIC_ASK_LLM_ENABLED", "true");
+    vi.stubEnv("NEXT_PUBLIC_ASK_LLM_ENABLED", "false");
     vi.stubEnv("NEXT_PUBLIC_ASK_LLM_ENDPOINT", LOCAL_ENDPOINT);
     vi.resetModules();
 
@@ -86,6 +96,21 @@ describe("ask local dev config & provider availability", () => {
       expect(provider?.available).toBe(false);
       expect(provider?.unavailableReason).toBe("backend-not-live");
     }
+  });
+
+  it("enables all four providers in production when NEXT_PUBLIC_ASK_LLM_ENABLED=true while keeping production endpoint fixed", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_ASK_LLM_ENABLED", "true");
+    vi.stubEnv("NEXT_PUBLIC_ASK_LLM_ENDPOINT", LOCAL_ENDPOINT);
+    vi.resetModules();
+
+    const { ASK_LLM_ENABLED, ASK_LLM_ENDPOINT } = await import("./config");
+    const { ASK_PROVIDERS } = await import("./providers");
+
+    expect(ASK_LLM_ENABLED).toBe(true);
+    expect(ASK_LLM_ENDPOINT).toBe(PROD_ENDPOINT);
+    expect(ASK_PROVIDERS.map((p) => p.id)).toEqual(["static", "cloudflare", "groq", "deepseek"]);
+    expect(ASK_PROVIDERS.every((p) => p.available && p.unavailableReason === null)).toBe(true);
   });
 
   it("sends contract payload to local endpoint and handles sources, fallback, and errors (mocked)", async () => {
