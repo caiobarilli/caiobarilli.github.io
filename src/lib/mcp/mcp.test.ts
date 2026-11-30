@@ -34,6 +34,40 @@ describe("MCP deterministic router", () => {
     expect(usedTools.size).toBe(6);
   });
 
+  it("exposes all 10 real MCP tools and routes personal, interests, faq and achievements questions", () => {
+    expect(MCP_TOOL_NAMES).toHaveLength(10);
+
+    const cases: Array<{ q: string; locale: "pt-br" | "en"; tool: string; expectedArgs: Record<string, unknown> }> = [
+      // get_personal
+      { q: "Em que ano o Caio nasceu e qual sua cidade?", locale: "pt-br", tool: "get_personal", expectedArgs: { lang: "pt-br", section: "origin" } },
+      { q: "What spoken languages does Caio speak?", locale: "en", tool: "get_personal", expectedArgs: { lang: "en", section: "origin" } },
+      { q: "Quais são os valores e a personalidade do Caio?", locale: "pt-br", tool: "get_personal", expectedArgs: { lang: "pt-br", section: "personality" } },
+      { q: "What is Caio's daily routine and lifestyle?", locale: "en", tool: "get_personal", expectedArgs: { lang: "en", section: "lifestyle" } },
+      // get_interests
+      { q: "Quais são os hobbies do Caio?", locale: "pt-br", tool: "get_interests", expectedArgs: { lang: "pt-br", section: "hobbies" } },
+      { q: "Which sports does Caio practice or watch?", locale: "en", tool: "get_interests", expectedArgs: { lang: "en", section: "sports" } },
+      { q: "Que tipo de música o Caio gosta e não gosta?", locale: "pt-br", tool: "get_interests", expectedArgs: { lang: "pt-br", section: "music" } },
+      { q: "What food and drinks does Caio like?", locale: "en", tool: "get_interests", expectedArgs: { lang: "en", section: "gastronomy" } },
+      { q: "Quais viagens e destinos o Caio quer conhecer?", locale: "pt-br", tool: "get_interests", expectedArgs: { lang: "pt-br", section: "travel" } },
+      { q: "What movies, books and games does Caio enjoy?", locale: "en", tool: "get_interests", expectedArgs: { lang: "en", section: "culture" } },
+      { q: "Quais são os interesses pessoais do Caio?", locale: "pt-br", tool: "get_interests", expectedArgs: { lang: "pt-br", section: "all" } },
+      // get_faq
+      { q: "Onde vejo a FAQ e perguntas frequentes?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", category: "all", include_policy: true } },
+      { q: "What can he deliver according to his capability policy?", locale: "en", tool: "get_faq", expectedArgs: { lang: "en", category: "capability", include_policy: true } },
+      // get_achievements
+      { q: "Quais são as conquistas, marcos e ponto de virada do Caio?", locale: "pt-br", tool: "get_achievements", expectedArgs: { lang: "pt-br" } },
+      { q: "What are Caio's open source milestones and non-coding skills?", locale: "en", tool: "get_achievements", expectedArgs: { lang: "en" } },
+    ];
+
+    for (const c of cases) {
+      expect(routeQuestion(c.q, c.locale), `Failed to route: ${c.q}`).toEqual({
+        supported: true,
+        tool: c.tool,
+        args: c.expectedArgs,
+      });
+    }
+  });
+
   it("rejects out-of-scope questions instead of guessing a tool", () => {
     const unsupported = [
       "Qual a receita de bolo de cenoura?",
@@ -130,7 +164,7 @@ describe("MCP Streamable HTTP client", () => {
 });
 
 describe("MCP formatters", () => {
-  it("formats all 6 tools cleanly and handles missing fields without throwing", () => {
+  it("formats all 10 tools cleanly and handles missing fields without throwing", () => {
     const sampleProfile = formatMcpResponse(
       "get_profile",
       {
@@ -151,6 +185,87 @@ describe("MCP formatters", () => {
     expect(sampleProfile.sources.map((s) => s.url)).toEqual([
       "https://caiobarilli.github.io/pt-br/",
       "https://github.com/caiobarilli",
+    ]);
+
+    const samplePersonal = formatMcpResponse(
+      "get_personal",
+      {
+        meta: { source_url: "https://caiobarilli.github.io/pt-br/" },
+        data: {
+          origin: { city: "São Paulo, Brasil", birth_year: 1988, city_relationship: "Nascido e criado em São Paulo." },
+          languages: [{ code: "pt-br", name: "Português", level: "Nativo" }],
+          personality: { core_values: ["Honestidade", "Empatia"] },
+        },
+      },
+      "pt-br",
+    );
+    expect(samplePersonal.paragraphs[0]).toContain("1988");
+    expect(samplePersonal.bullets.join(" ")).toContain("Português (Nativo)");
+    expect(samplePersonal.bullets.join(" ")).toContain("Honestidade");
+
+    const sampleInterests = formatMcpResponse(
+      "get_interests",
+      {
+        meta: { source_url: "https://caiobarilli.github.io/en/" },
+        data: {
+          hobbies: { favorites: ["Skateboarding", "Chess"], dislikes: ["Gambling"] },
+        },
+      },
+      "en",
+    );
+    expect(sampleInterests.bullets.join(" ")).toContain("Skateboarding");
+    expect(sampleInterests.bullets.join(" ")).toContain("Gambling");
+
+    const sampleFaq = formatMcpResponse(
+      "get_faq",
+      {
+        meta: { source_url: "https://caiobarilli.github.io/en/" },
+        data: {
+          total: 1,
+          faqs: [{ id: "f1", category: "capability", question: "Can he ship Laravel?", answer: "Yes, proven in production." }],
+          capability_policy: { proven_production: ["PHP/Laravel"], active_study: ["Go"] },
+        },
+      },
+      "en",
+    );
+    expect(sampleFaq.bullets.join(" ")).toContain("Can he ship Laravel?");
+    expect(sampleFaq.bullets.join(" ")).toContain("Proven in production: PHP/Laravel");
+
+    const sampleAchievements = formatMcpResponse(
+      "get_achievements",
+      {
+        meta: { source_url: "https://caiobarilli.github.io/pt-br/" },
+        data: {
+          total_milestones: 1,
+          milestones: [
+            {
+              id: "m1",
+              kind: "open_source",
+              title: "PR no Hermes",
+              summary: "Contribuição aberta.",
+              status: "open_pr",
+              evidence_url: "https://github.com/NousResearch/hermes-agent/pull/1",
+            },
+            {
+              id: "m2",
+              kind: "bad",
+              title: "XSS",
+              summary: "Blocked url",
+              status: "verified",
+              evidence_url: "javascript:alert(1)",
+            },
+          ],
+          turning_point: { title: "KeepCloud", summary: "Transição para SaaS e IaC." },
+          non_coding_skills: [{ area: "Música", summary: "Teclado." }],
+        },
+      },
+      "pt-br",
+    );
+    expect(sampleAchievements.bullets[0]).toContain("[open_pr]");
+    expect(sampleAchievements.paragraphs.join(" ")).toContain("KeepCloud");
+    expect(sampleAchievements.sources.map((s) => s.url)).toEqual([
+      "https://github.com/NousResearch/hermes-agent/pull/1",
+      "https://caiobarilli.github.io/pt-br/",
     ]);
 
     for (const tool of MCP_TOOL_NAMES) {
