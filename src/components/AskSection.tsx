@@ -668,17 +668,10 @@ export function AskSection({ locale, questions, labels }: Props) {
                 {labels.sourcePrefix}{" "}
                 {state.via === "static" ? state.tool : `${labels.viaOutputAiPrefix} ${state.via}`}
               </span>
-              {state.answer.sources.map((src) => (
-                <span key={src.url} className="inline-flex items-center gap-2">
+              {state.answer.sources.map((src, index) => (
+                <span key={`${src.label}-${index}`} className="inline-flex items-center gap-2">
                   <span aria-hidden="true">·</span>
-                  <a
-                    href={src.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-accent-text underline-offset-4 hover:underline"
-                  >
-                    {src.label} ↗
-                  </a>
+                  <span className="text-accent-text">{src.label}</span>
                 </span>
               ))}
             </div>

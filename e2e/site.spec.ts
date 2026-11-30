@@ -655,10 +655,8 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     await expect(answerPanel).toBeVisible();
     await expect(answerPanel).toContainText("mcp · get_project");
     await expect(answerPanel).toContainText("Keeptask");
-    await expect(answerPanel.getByRole("link", { name: /Estudo de caso/ })).toHaveAttribute(
-      "href",
-      "https://caiobarilli.github.io/pt-br/projects/keeptask/",
-    );
+    await expect(answerPanel).toContainText("Estudo de caso");
+    await expect(answerPanel.getByRole("link")).toHaveCount(0);
   });
 
   const askLlmEnabled =
@@ -843,6 +841,8 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     const answerPanel = page.getByTestId("ask-output-answer");
     await expect(answerPanel).toBeVisible();
     await expect(answerPanel).toContainText("Resposta sintetizada via DeepSeek em produção (mock).");
+    await expect(answerPanel).toContainText("get_project");
+    await expect(answerPanel.getByRole("link")).toHaveCount(0);
     expect(calledUrl).toBe("https://mcp.caiobarilli.workers.dev/ask");
     expect(calledBody).toMatchObject({ provider: "deepseek", locale: "pt-br" });
   });
