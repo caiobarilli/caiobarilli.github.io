@@ -353,6 +353,338 @@ function formatArticles(envelope: McpEnvelope, locale: Locale): FormattedAnswer 
   };
 }
 
+function asNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function formatPersonal(envelope: McpEnvelope, locale: Locale): FormattedAnswer {
+  const pt = locale === "pt-br";
+  const data = isRecord(envelope.data) ? envelope.data : {};
+  const paragraphs: string[] = [];
+  const bullets: string[] = [];
+  const sources: AnswerSource[] = [];
+  const seen = new Set<string>();
+
+  const origin = isRecord(data.origin) ? data.origin : undefined;
+  const languages = Array.isArray(data.languages) ? data.languages.filter(isRecord) : [];
+  const background = isRecord(data.background) ? data.background : undefined;
+  const personality = isRecord(data.personality) ? data.personality : undefined;
+  const lifestyle = isRecord(data.lifestyle) ? data.lifestyle : undefined;
+
+  if (origin) {
+    const city = asString(origin.city);
+    const birthYear = asNumber(origin.birth_year);
+    const cityRel = asString(origin.city_relationship);
+    const head = [
+      city,
+      birthYear !== undefined ? (pt ? `nascido em ${birthYear}` : `born in ${birthYear}`) : undefined,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (head) paragraphs.push(head);
+    if (cityRel) paragraphs.push(cityRel);
+  }
+
+  if (languages.length > 0) {
+    const langList = languages
+      .map((item) => {
+        const name = asString(item.name);
+        const level = asString(item.level);
+        return name ? (level ? `${name} (${level})` : name) : undefined;
+      })
+      .filter(Boolean)
+      .join(", ");
+    if (langList) bullets.push(pt ? `Idiomas: ${langList}` : `Languages: ${langList}`);
+  }
+
+  if (background) {
+    const positioning = asString(background.public_positioning);
+    const techOrigin = asString(background.tech_origin_story);
+    const socialPolicy = asString(background.social_media_policy);
+    if (positioning) paragraphs.push(positioning);
+    if (techOrigin) bullets.push(pt ? `Início na tecnologia: ${techOrigin}` : `Tech origin: ${techOrigin}`);
+    if (socialPolicy) bullets.push(pt ? `Redes sociais: ${socialPolicy}` : `Social media: ${socialPolicy}`);
+  }
+
+  if (personality) {
+    const values = asStringArray(personality.core_values);
+    const described = asStringArray(personality.described_as);
+    const comm = asString(personality.communication_style);
+    const decision = asString(personality.decision_making);
+    const dislikes = asStringArray(personality.behavioral_dislikes);
+
+    if (values.length > 0) {
+      bullets.push(pt ? `Valores: ${values.join(", ")}` : `Core values: ${values.join(", ")}`);
+    }
+    if (described.length > 0) {
+      bullets.push(pt ? `Perfil: ${described.join(", ")}` : `Described as: ${described.join(", ")}`);
+    }
+    if (comm) bullets.push(pt ? `Comunicação: ${comm}` : `Communication: ${comm}`);
+    if (decision) bullets.push(pt ? `Decisões: ${decision}` : `Decision-making: ${decision}`);
+    if (dislikes.length > 0) {
+      bullets.push(pt ? `Não gosta de: ${dislikes.join(", ")}` : `Dislikes: ${dislikes.join(", ")}`);
+    }
+  }
+
+  if (lifestyle) {
+    const rhythm = asString(lifestyle.daily_rhythm);
+    const env = asString(lifestyle.favorite_environment);
+    const pleasures = asString(lifestyle.small_pleasures);
+    const rest = asString(lifestyle.rest_style);
+    const dislikes = asString(lifestyle.situational_dislikes);
+    if (rhythm) paragraphs.push(rhythm);
+    if (env) bullets.push(pt ? `Ambiente favorito: ${env}` : `Favorite environment: ${env}`);
+    if (pleasures) bullets.push(pt ? `Pequenos prazeres: ${pleasures}` : `Small pleasures: ${pleasures}`);
+    if (rest) bullets.push(pt ? `Descanso: ${rest}` : `Rest style: ${rest}`);
+    if (dislikes) bullets.push(pt ? `Evita: ${dislikes}` : `Dislikes: ${dislikes}`);
+  }
+
+  if (paragraphs.length === 0 && bullets.length === 0) {
+    paragraphs.push(pt ? "Nenhum dado pessoal retornado." : "No personal data returned.");
+  }
+
+  addSource(
+    sources,
+    seen,
+    envelope.meta?.source_url ? shortUrlLabel(envelope.meta.source_url) : pt ? "Portfólio" : "Portfolio",
+    envelope.meta?.source_url,
+  );
+
+  return {
+    tool: "get_personal",
+    paragraphs,
+    bullets,
+    sources,
+    dataVersion: asString(envelope.meta?.data_version),
+    lastVerifiedAt: asString(envelope.meta?.last_verified_at),
+  };
+}
+
+function formatInterests(envelope: McpEnvelope, locale: Locale): FormattedAnswer {
+  const pt = locale === "pt-br";
+  const data = isRecord(envelope.data) ? envelope.data : {};
+  const paragraphs: string[] = [];
+  const bullets: string[] = [];
+  const sources: AnswerSource[] = [];
+  const seen = new Set<string>();
+
+  const hobbies = isRecord(data.hobbies) ? data.hobbies : undefined;
+  const sports = isRecord(data.sports) ? data.sports : undefined;
+  const music = isRecord(data.music) ? data.music : undefined;
+  const gastronomy = isRecord(data.gastronomy) ? data.gastronomy : undefined;
+  const travel = isRecord(data.travel) ? data.travel : undefined;
+  const culture = isRecord(data.culture) ? data.culture : undefined;
+
+  if (hobbies) {
+    const favs = asStringArray(hobbies.favorites);
+    const handsOn = asStringArray(hobbies.hands_on_favorites);
+    const weekend = asString(hobbies.ideal_weekend);
+    const dislikes = asStringArray(hobbies.dislikes);
+    if (favs.length > 0) bullets.push(pt ? `Hobbies: ${favs.join(", ")}` : `Hobbies: ${favs.join(", ")}`);
+    if (handsOn.length > 0) bullets.push(pt ? `Mão na massa: ${handsOn.join(", ")}` : `Hands-on: ${handsOn.join(", ")}`);
+    if (weekend) paragraphs.push(weekend);
+    if (dislikes.length > 0) bullets.push(pt ? `Não curte (hobbies): ${dislikes.join(", ")}` : `Dislikes (hobbies): ${dislikes.join(", ")}`);
+  }
+
+  if (sports) {
+    const practiced = asStringArray(sports.practiced);
+    const watched = asStringArray(sports.watched);
+    const dislikes = asStringArray(sports.dislikes);
+    if (practiced.length > 0) bullets.push(pt ? `Esportes praticados: ${practiced.join(", ")}` : `Sports practiced: ${practiced.join(", ")}`);
+    if (watched.length > 0) bullets.push(pt ? `Esportes acompanhados: ${watched.join(", ")}` : `Sports watched: ${watched.join(", ")}`);
+    if (dislikes.length > 0) bullets.push(pt ? `Não acompanha/gosta (esportes): ${dislikes.join(", ")}` : `Dislikes (sports): ${dislikes.join(", ")}`);
+  }
+
+  if (music) {
+    const profile = asString(music.profile);
+    const genres = asStringArray(music.favorite_genres);
+    const dislikes = asStringArray(music.dislikes);
+    if (profile) paragraphs.push(profile);
+    if (genres.length > 0) bullets.push(pt ? `Gêneros musicais: ${genres.join(", ")}` : `Favorite genres: ${genres.join(", ")}`);
+    if (dislikes.length > 0) bullets.push(pt ? `Não curte (música): ${dislikes.join(", ")}` : `Dislikes (music): ${dislikes.join(", ")}`);
+  }
+
+  if (gastronomy) {
+    const foods = asStringArray(gastronomy.favorite_foods);
+    const drinks = asStringArray(gastronomy.favorite_drinks);
+    const dislikedFoods = asStringArray(gastronomy.disliked_foods);
+    const dislikedDrinks = asStringArray(gastronomy.disliked_drinks);
+    if (foods.length > 0) bullets.push(pt ? `Comidas favoritas: ${foods.join(", ")}` : `Favorite foods: ${foods.join(", ")}`);
+    if (drinks.length > 0) bullets.push(pt ? `Bebidas favoritas: ${drinks.join(", ")}` : `Favorite drinks: ${drinks.join(", ")}`);
+    const avoid = [...dislikedFoods, ...dislikedDrinks];
+    if (avoid.length > 0) bullets.push(pt ? `Não gosta (gastronomia): ${avoid.join(", ")}` : `Dislikes (food/drinks): ${avoid.join(", ")}`);
+  }
+
+  if (travel) {
+    const style = asString(travel.style_preferences);
+    const wishlist = asStringArray(travel.wishlist);
+    const dislikes = asStringArray(travel.dislikes_and_avoided);
+    if (style) paragraphs.push(style);
+    if (wishlist.length > 0) bullets.push(pt ? `Destinos de interesse: ${wishlist.join(", ")}` : `Travel wishlist: ${wishlist.join(", ")}`);
+    if (dislikes.length > 0) bullets.push(pt ? `Evita em viagens: ${dislikes.join(", ")}` : `Avoids when traveling: ${dislikes.join(", ")}`);
+  }
+
+  if (culture) {
+    const movies = asStringArray(culture.movies_and_series);
+    const books = isRecord(culture.books) ? asStringArray(culture.books.notable) : [];
+    const games = isRecord(culture.games) ? asStringArray(culture.games.highlights) : [];
+    const dislikes = asStringArray(culture.entertainment_dislikes);
+    if (movies.length > 0) bullets.push(pt ? `Filmes e séries: ${movies.join(", ")}` : `Movies & series: ${movies.join(", ")}`);
+    if (books.length > 0) bullets.push(pt ? `Livros marcantes: ${books.join(", ")}` : `Notable books: ${books.join(", ")}`);
+    if (games.length > 0) bullets.push(pt ? `Jogos: ${games.join(", ")}` : `Games: ${games.join(", ")}`);
+    if (dislikes.length > 0) bullets.push(pt ? `Não curte (entretenimento): ${dislikes.join(", ")}` : `Dislikes (entertainment): ${dislikes.join(", ")}`);
+  }
+
+  if (paragraphs.length === 0 && bullets.length > 0) {
+    paragraphs.push(pt ? "Interesses, gostos e desgostos públicos:" : "Public interests, likes, and dislikes:");
+  } else if (paragraphs.length === 0 && bullets.length === 0) {
+    paragraphs.push(pt ? "Nenhum interesse retornado." : "No interests returned.");
+  }
+
+  addSource(
+    sources,
+    seen,
+    envelope.meta?.source_url ? shortUrlLabel(envelope.meta.source_url) : pt ? "Portfólio" : "Portfolio",
+    envelope.meta?.source_url,
+  );
+
+  return {
+    tool: "get_interests",
+    paragraphs,
+    bullets,
+    sources,
+    dataVersion: asString(envelope.meta?.data_version),
+    lastVerifiedAt: asString(envelope.meta?.last_verified_at),
+  };
+}
+
+function formatFaq(envelope: McpEnvelope, locale: Locale): FormattedAnswer {
+  const pt = locale === "pt-br";
+  const data = isRecord(envelope.data) ? envelope.data : {};
+  const faqs = Array.isArray(data.faqs) ? data.faqs.filter(isRecord) : [];
+  const policy = isRecord(data.capability_policy) ? data.capability_policy : undefined;
+  const paragraphs: string[] = [];
+  const bullets: string[] = [];
+  const sources: AnswerSource[] = [];
+  const seen = new Set<string>();
+
+  if (faqs.length > 0) {
+    paragraphs.push(
+      pt
+        ? `Perguntas frequentes (${faqs.length}):`
+        : `Frequently asked questions (${faqs.length}):`,
+    );
+    for (const item of faqs.slice(0, 6)) {
+      const q = asString(item.question);
+      const a = asString(item.answer);
+      if (q || a) bullets.push([q, a].filter(Boolean).join(" — "));
+    }
+  }
+
+  if (policy) {
+    const proven = asStringArray(policy.proven_production);
+    const project = asStringArray(policy.project_experience);
+    const study = asStringArray(policy.active_study);
+    if (proven.length > 0) {
+      bullets.push(pt ? `Comprovado em produção: ${proven.join(", ")}` : `Proven in production: ${proven.join(", ")}`);
+    }
+    if (project.length > 0) {
+      bullets.push(pt ? `Experiência em projetos: ${project.join(", ")}` : `Project experience: ${project.join(", ")}`);
+    }
+    if (study.length > 0) {
+      bullets.push(pt ? `Estudo ativo: ${study.join(", ")}` : `Active study: ${study.join(", ")}`);
+    }
+  }
+
+  if (paragraphs.length === 0 && bullets.length === 0) {
+    paragraphs.push(pt ? "Nenhuma FAQ retornada." : "No FAQ entries returned.");
+  }
+
+  addSource(
+    sources,
+    seen,
+    envelope.meta?.source_url ? shortUrlLabel(envelope.meta.source_url) : pt ? "Portfólio" : "Portfolio",
+    envelope.meta?.source_url,
+  );
+
+  return {
+    tool: "get_faq",
+    paragraphs,
+    bullets,
+    sources,
+    dataVersion: asString(envelope.meta?.data_version),
+    lastVerifiedAt: asString(envelope.meta?.last_verified_at),
+  };
+}
+
+function formatAchievements(envelope: McpEnvelope, locale: Locale): FormattedAnswer {
+  const pt = locale === "pt-br";
+  const data = isRecord(envelope.data) ? envelope.data : {};
+  const milestones = Array.isArray(data.milestones) ? data.milestones.filter(isRecord) : [];
+  const turningPoint = isRecord(data.turning_point) ? data.turning_point : undefined;
+  const nonCoding = Array.isArray(data.non_coding_skills) ? data.non_coding_skills.filter(isRecord) : [];
+  const paragraphs: string[] = [];
+  const bullets: string[] = [];
+  const sources: AnswerSource[] = [];
+  const seen = new Set<string>();
+
+  if (milestones.length > 0) {
+    paragraphs.push(
+      pt
+        ? `Marcos e conquistas verificáveis (${milestones.length}):`
+        : `Verifiable milestones and achievements (${milestones.length}):`,
+    );
+    for (const item of milestones) {
+      const title = asString(item.title);
+      const status = asString(item.status);
+      const summary = asString(item.summary);
+      const head = [title, status ? `[${status}]` : undefined].filter(Boolean).join(" ");
+      if (head || summary) bullets.push([head, summary].filter(Boolean).join(" — "));
+      addSource(sources, seen, title ?? "Evidence", item.evidence_url);
+    }
+  }
+
+  if (turningPoint) {
+    const title = asString(turningPoint.title);
+    const summary = asString(turningPoint.summary);
+    const line = [title, summary].filter(Boolean).join(" — ");
+    if (line) paragraphs.push(pt ? `Ponto de virada: ${line}` : `Turning point: ${line}`);
+  }
+
+  if (nonCoding.length > 0) {
+    const list = nonCoding
+      .map((skill) => {
+        const area = asString(skill.area);
+        const summary = asString(skill.summary);
+        return [area, summary].filter(Boolean).join(": ");
+      })
+      .filter(Boolean);
+    for (const entry of list) {
+      bullets.push(pt ? `Fora de código — ${entry}` : `Non-coding — ${entry}`);
+    }
+  }
+
+  if (paragraphs.length === 0 && bullets.length === 0) {
+    paragraphs.push(pt ? "Nenhuma conquista retornada." : "No achievements returned.");
+  }
+
+  addSource(
+    sources,
+    seen,
+    envelope.meta?.source_url ? shortUrlLabel(envelope.meta.source_url) : pt ? "Portfólio" : "Portfolio",
+    envelope.meta?.source_url,
+  );
+
+  return {
+    tool: "get_achievements",
+    paragraphs,
+    bullets,
+    sources,
+    dataVersion: asString(envelope.meta?.data_version),
+    lastVerifiedAt: asString(envelope.meta?.last_verified_at),
+  };
+}
+
 export function formatMcpResponse(tool: McpToolName, envelope: McpEnvelope, locale: Locale): FormattedAnswer {
   switch (tool) {
     case "get_profile":
@@ -367,5 +699,13 @@ export function formatMcpResponse(tool: McpToolName, envelope: McpEnvelope, loca
       return formatStack(envelope, locale);
     case "get_articles":
       return formatArticles(envelope, locale);
+    case "get_personal":
+      return formatPersonal(envelope, locale);
+    case "get_interests":
+      return formatInterests(envelope, locale);
+    case "get_faq":
+      return formatFaq(envelope, locale);
+    case "get_achievements":
+      return formatAchievements(envelope, locale);
   }
 }

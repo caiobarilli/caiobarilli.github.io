@@ -7,6 +7,10 @@ export const MCP_TOOL_NAMES = [
   "get_project",
   "get_stack",
   "get_articles",
+  "get_personal",
+  "get_interests",
+  "get_faq",
+  "get_achievements",
 ] as const;
 
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];

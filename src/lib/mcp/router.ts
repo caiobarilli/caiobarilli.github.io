@@ -24,8 +24,8 @@ const PROJECT_SLUG_PATTERNS: { slug: McpProjectSlug; pattern: RegExp }[] = [
 ];
 
 /**
- * Deterministic intent router for V1.
- * Maps only supported portfolio intents to one of the 6 real MCP tools.
+ * Deterministic intent router for Static MCP mode.
+ * Maps only supported portfolio intents to one of the 10 real MCP tools.
  * Never guesses a tool for out-of-scope questions.
  */
 export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResult {
@@ -128,6 +128,15 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
+  // Spoken languages (`get_personal` origin) checked before generic programming-language stack rule
+  if (/\b(idioma\w*|spoken language\w*|fala ingles|speaks? english|fala portugues|portugues|portuguese)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_personal",
+      args: { lang: locale, section: "origin" },
+    };
+  }
+
   if (/\b(stack|tecnolog\w*|tech|ferramenta\w*|tool|tools|linguage\w*|language\w*|php|laravel|typescript|javascript|wordpress|node|nextjs|nestjs|angular|python)\b/.test(q)) {
     return {
       supported: true,
@@ -149,7 +158,128 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  // 6. Profile, availability, story & contact (`get_profile`)
+  // 6. Achievements, milestones & turning point (`get_achievements`)
+  if (
+    /\b(conquista\w*|achievement\w*|marco\w*|milestone\w*|ponto de virada|virada|turning point|open source|contribuic\w*|pull request\w*|hermes|pagar\.?me|pagarme|fora de codigo|non-coding|habilidades fora)\b/.test(
+      q,
+    )
+  ) {
+    return {
+      supported: true,
+      tool: "get_achievements",
+      args: { lang: locale },
+    };
+  }
+
+  // 7. FAQ & capability assessment policy (`get_faq`)
+  if (
+    /\b(faq|perguntas frequentes|frequently asked|duvidas frequentes|consegue entregar|pode entregar|can he deliver|deliver|capacidade\w*|capability|politica de capacidade|comprovado em producao|proven production|estudo ativo|active study)\b/.test(
+      q,
+    )
+  ) {
+    const category = /\b(consegue entregar|pode entregar|can he deliver|deliver|capacidade\w*|capability|politica de capacidade|comprovado em producao|proven production|estudo ativo|active study)\b/.test(
+      q,
+    )
+      ? "capability"
+      : "all";
+    return {
+      supported: true,
+      tool: "get_faq",
+      args: { lang: locale, category, include_policy: true },
+    };
+  }
+
+  // 8. Interests, hobbies, sports, music, gastronomy, travel & culture (`get_interests`)
+  if (/\b(esporte\w*|sport\w*|skate|futebol|soccer|monociclo|unicycle|musculacao)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_interests",
+      args: { lang: locale, section: "sports" },
+    };
+  }
+
+  if (/\b(musica\w*|music|jazz|reggae|sertanejo|funk|gospel|teclado|genero musical)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_interests",
+      args: { lang: locale, section: "music" },
+    };
+  }
+
+  if (/\b(comida\w*|food\w*|bebida\w*|drink\w*|cozinha\w*|cook\w*|gastronomia|gastronomy|pizza|cogumelo\w*|culinaria|culinary)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_interests",
+      args: { lang: locale, section: "gastronomy" },
+    };
+  }
+
+  if (/\b(viage\w*|viajar|travel\w*|destino\w*|resort\w*|tristao)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_interests",
+      args: { lang: locale, section: "travel" },
+    };
+  }
+
+  if (/\b(filme\w*|movie\w*|serie\w*|livro\w*|book\w*|jogo\w*|game\w*|emulacao|emulation|criador\w*|creator\w*|entretenimento|entertainment|tiktok|aposta\w*)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_interests",
+      args: { lang: locale, section: "culture" },
+    };
+  }
+
+  if (/\b(hobb\w*|passatempo\w*|xadrez|chess|jardin\w*|garden\w*|planta\w*|calopsita|fim de semana|weekend|fotografia|photography|desenho|drawing|hardware|eletronica)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_interests",
+      args: { lang: locale, section: "hobbies" },
+    };
+  }
+
+  if (/\b(interesse\w*|interest\w*|gosta|desgosta|nao gosta|likes|dislikes|gostos|desgostos)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_interests",
+      args: { lang: locale, section: "all" },
+    };
+  }
+
+  // 9. Personal background, origin, values, personality & lifestyle (`get_personal`)
+  if (/\b(1988|ano de nascimento|nasceu|born|birth year|nascimento|idade|age|origem|origin|sao paulo|cidade|redes sociais|social media)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_personal",
+      args: { lang: locale, section: "origin" },
+    };
+  }
+
+  if (/\b(personalidade|personality|valor|valores|values|comunicacao|communication|decisao|decision|jeito de ser|comportamento)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_personal",
+      args: { lang: locale, section: "personality" },
+    };
+  }
+
+  if (/\b(rotina|routine|estilo de vida|lifestyle|home office|descanso|rest|ambiente favorito|dia a dia|daily rhythm)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_personal",
+      args: { lang: locale, section: "lifestyle" },
+    };
+  }
+
+  if (/\b(pessoal|personal|vida pessoal|alem do curriculo|beyond resume)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_personal",
+      args: { lang: locale, section: "all" },
+    };
+  }
+
+  // 10. Profile, availability, story & contact (`get_profile`)
   if (/\b(historia|story|trajetoria|journey)\b/.test(q)) {
     return {
       supported: true,
