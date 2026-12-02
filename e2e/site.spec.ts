@@ -993,4 +993,62 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
       await expect(dialog.getByRole("link", { name: c.docsName })).toHaveAttribute("href", c.docsUrl);
     }
   });
+
+  test("Connect MCP Gemini panel shows the validated connection in PT-BR and EN", async ({ page }) => {
+    const cases = [
+      {
+        path: "/pt-br/",
+        fabName: "Conectar MCP",
+        dialogName: "Conectar o MCP a agentes de IA",
+        docsName: "Documentação oficial",
+        docsUrl: "https://google-gemini.github.io/gemini-cli/docs/tools/mcp-server.html",
+        badge: "VALIDADO",
+        expectedSnippets: [
+          "No Gemini Web, abra Mais → Personalizar → Conectores.",
+          "Clique em + Personalizado.",
+          "Conexão validada:",
+          "conectado e validado no Gemini Web (app web)",
+          "podem variar por plano, conta ou região",
+        ],
+        forbiddenSnippets: ["A CONFIRMAR", "não foram verificadas"],
+      },
+      {
+        path: "/en/",
+        fabName: "Connect MCP",
+        dialogName: "Connect the MCP to AI agents",
+        docsName: "Official docs",
+        docsUrl: "https://google-gemini.github.io/gemini-cli/docs/tools/mcp-server.html",
+        badge: "VALIDATED",
+        expectedSnippets: [
+          "In Gemini Web, open More → Personalize → Connectors.",
+          "Click + Custom.",
+          "Connection validated:",
+          "connected and validated in the Gemini web app",
+          "may vary by plan, account or region",
+        ],
+        forbiddenSnippets: ["TO CONFIRM", "were not verified"],
+      },
+    ];
+
+    for (const c of cases) {
+      await page.goto(c.path);
+      await page.getByRole("button", { name: c.fabName }).click();
+      const dialog = page.getByRole("dialog", { name: c.dialogName });
+      await expect(dialog).toBeVisible();
+
+      const geminiBtn = dialog.getByRole("button", { name: /Gemini/ });
+      await expect(geminiBtn).toContainText(c.badge);
+      await geminiBtn.click();
+
+      await expect(dialog.locator("ol > li")).toHaveCount(5);
+      for (const snippet of c.expectedSnippets) {
+        await expect(dialog).toContainText(snippet);
+      }
+      for (const snippet of c.forbiddenSnippets) {
+        await expect(dialog).not.toContainText(snippet);
+      }
+      await expect(dialog.getByText("https://mcp.caiobarilli.workers.dev/mcp")).toBeVisible();
+      await expect(dialog.getByRole("link", { name: c.docsName })).toHaveAttribute("href", c.docsUrl);
+    }
+  });
 });
