@@ -251,6 +251,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           copied: s("mcpCopied"),
           docs: s("mcpDocs"),
           toConfirm: s("mcpToConfirm"),
+          validated: s("mcpValidated"),
           foot: s("mcpFoot"),
           footDetail: s("mcpFootDetail"),
           gptSub: s("mcpGptSub"),

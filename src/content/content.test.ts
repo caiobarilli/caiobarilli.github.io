@@ -69,6 +69,15 @@ describe("root redirect page", () => {
   });
 });
 
+describe("Connect MCP Gemini validated status", () => {
+  it("carries a validated badge label next to the unconfirmed one in PT and EN", () => {
+    for (const locale of ["pt", "en"] as const) {
+      expect(content.ui[locale].mcpValidated).toBe(locale === "pt" ? "VALIDADO" : "VALIDATED");
+      expect(content.ui[locale].mcpToConfirm).toBeTruthy();
+    }
+  });
+});
+
 describe("Connect MCP ChatGPT subtitle", () => {
   it("reflects Plugins and Business/Enterprise/Edu without Developer Mode in PT and EN", () => {
     for (const locale of ["pt", "en"] as const) {
