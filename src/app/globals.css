@@ -158,6 +158,39 @@
       aspect-ratio: 2.177;
     }
   }
+
+  .garden-marker::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 200%;
+    height: 200%;
+    transform: translate(-50%, -50%) scale(0.4);
+    border: 1.5px solid color-mix(in oklch, var(--accent) 90%, transparent);
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .plant:hover .garden-marker::after,
+  .plant.active .garden-marker::after {
+    animation: garden-ping 1.6s ease-out infinite;
+  }
+}
+
+@keyframes garden-ping {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0.8;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(1.15);
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 @utility placeholder-stripes {

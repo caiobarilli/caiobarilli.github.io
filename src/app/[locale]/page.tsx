@@ -4,7 +4,7 @@ import { ConnectMcpFab } from "@/components/ConnectMcpFab";
 import { GardenHero, type GardenPlantMeta } from "@/components/GardenHero";
 import { Shot } from "@/components/Shot";
 import { shotSrc } from "@/content/images";
-import { caseStudyLabel, getContent, isLocale, localize, mainProjects, otherProjects, str } from "@/content";
+import { caseStudyLabel, contentKey, getContent, isLocale, localize, mainProjects, otherProjects, str } from "@/content";
 import type { Locale, Project } from "@/content/types";
 import { notFound } from "next/navigation";
 
@@ -26,6 +26,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
         id: p.id,
         name: localize(p.name, locale),
         subtitle: localize(p.subtitle, locale),
+        paragraphs: p.paragraphs[contentKey(locale)],
       },
     ]),
   );
@@ -43,6 +44,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           title={s("gardenHeroTitle")}
           text={s("gardenHeroText")}
           ariaLabel={s("gardenAriaLabel")}
+          closeBalloonLabel={s("gardenCloseBalloon")}
           plants={plantsMap}
         />
 

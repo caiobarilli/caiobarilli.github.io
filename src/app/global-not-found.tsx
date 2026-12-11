@@ -28,7 +28,13 @@ function copy(locale: Locale): NotFoundCopy {
     home: str(locale, "nfHome"),
     projects: str(locale, "nfProjects"),
     nav,
-    labels: { theme: str(locale, "theme"), menu: str(locale, "menu"), lang: str(locale, "lang") },
+    labels: {
+      theme: str(locale, "theme"),
+      menu: str(locale, "menu"),
+      lang: str(locale, "lang"),
+      audioEnable: str(locale, "audioEnable"),
+      audioDisable: str(locale, "audioDisable"),
+    },
   };
 }
 

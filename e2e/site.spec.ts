@@ -98,6 +98,47 @@ test.describe("home", () => {
     }
   });
 
+  test("clicking a garden plant opens a localized balloon with paragraphs, and Escape closes it", async ({ page }) => {
+    const cases: [string, string, string, string][] = [
+      ["/en/", "Lavender", "PHP", "Close card"],
+      ["/pt-br/", "Lavanda", "PHP", "Fechar cartão"],
+    ];
+    for (const [path, name, subtitle, closeLabel] of cases) {
+      await page.goto(path);
+      const plant = page.locator('button[data-plant="lavanda"]');
+      await expect(plant).toHaveAttribute("aria-expanded", "false");
+      await plant.click();
+      await expect(plant).toHaveAttribute("aria-expanded", "true");
+
+      const dialog = page.getByRole("dialog", { name: `${name} — ${subtitle}` });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("heading", { level: 2, name })).toBeVisible();
+      await expect(dialog.getByText(subtitle, { exact: true })).toBeVisible();
+      expect(await dialog.locator("p").count()).toBeGreaterThan(0);
+      await expect(dialog.locator("strong").first()).toBeVisible();
+      await expect(dialog.getByRole("button", { name: closeLabel })).toBeVisible();
+
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(plant).toHaveAttribute("aria-expanded", "false");
+    }
+  });
+
+  test("on mobile, clicking a garden plant opens a fixed bottom-sheet balloon", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 720 });
+    await page.goto("/pt-br/");
+    const plant = page.locator('button[data-plant="lavanda"]');
+    await plant.click();
+    const dialog = page.getByRole("dialog", { name: "Lavanda — PHP" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveClass(/is-mobile/);
+    const box = await dialog.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y + box!.height).toBeGreaterThanOrEqual(690);
+    await page.locator(".balloon-backdrop").click({ position: { x: 10, y: 10 } });
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("the contact page links each language to its own résumé PDF, above the e-mail row and only once", async ({ page, request }) => {
     const links: [string, string, string][] = [
       ["/en/contact/", "Download résumé", "/cv/caio-barilli-cv-en.pdf"],
@@ -339,6 +380,23 @@ test.describe("header", () => {
 
     await experienceLink.focus();
     await expectUnder(experienceLink);
+  });
+
+  test("the audio toggle updates aria-pressed between false and true", async ({ page, isMobile }) => {
+    await page.goto("/en/");
+    if (isMobile) {
+      await page.getByRole("button", { name: "Menu" }).click();
+    }
+    const scope = isMobile ? page.locator("#mobile-nav") : page.locator("header > div");
+    const enableBtn = scope.getByRole("button", { name: "Enable audio" });
+    await expect(enableBtn).toBeVisible();
+    await expect(enableBtn).toHaveAttribute("aria-pressed", "false");
+    await enableBtn.click();
+
+    const disableBtn = scope.getByRole("button", { name: "Disable audio" });
+    await expect(disableBtn).toHaveAttribute("aria-pressed", "true");
+    await disableBtn.click();
+    await expect(enableBtn).toHaveAttribute("aria-pressed", "false");
   });
 });
 

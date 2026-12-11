@@ -11,7 +11,12 @@ export type NavItem = { key: string; label: string; href: string };
 type Props = {
   locale: Locale;
   nav: NavItem[];
-  labels: { theme: string; menu: string; lang: string };
+  labels: { theme: string; menu: string; lang: string; audioEnable: string; audioDisable: string };
+};
+
+type AudioRig = {
+  ctx: AudioContext;
+  master: GainNode;
 };
 
 const otherLocale = (locale: Locale): Locale => (locale === "en" ? "pt-br" : "en");
@@ -42,9 +47,50 @@ function ThemeButton({ label, className = "" }: { label: string; className?: str
   );
 }
 
+function AudioButton({
+  audioOn,
+  label,
+  onToggle,
+  className = "",
+}: {
+  audioOn: boolean;
+  label: string;
+  onToggle: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={audioOn}
+      aria-label={label}
+      title={label}
+      onClick={onToggle}
+      className={`size-11 items-center justify-center rounded-full border border-line-strong text-muted transition-colors hover:text-ink ${
+        audioOn ? "text-ink" : ""
+      } ${className}`}
+    >
+      {audioOn ? (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        </svg>
+      ) : (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <line x1="23" y1="9" x2="17" y2="15" />
+          <line x1="17" y1="9" x2="23" y2="15" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
 export function Header({ locale, nav, labels }: Props) {
   const pathname = usePathname() ?? `/${locale}/`;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [audioOn, setAudioOn] = useState(false);
+  const audioRef = useRef<AudioRig | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
   const indicatorRef = useRef<HTMLSpanElement | null>(null);
   const targetRef = useRef<HTMLAnchorElement | null>(null);
@@ -132,6 +178,61 @@ export function Header({ locale, nav, labels }: Props) {
       observer?.disconnect();
     };
   }, [syncIndicator]);
+
+  useEffect(() => {
+    return () => {
+      const rig = audioRef.current;
+      audioRef.current = null;
+      if (rig) {
+        rig.ctx.close().catch(() => {});
+      }
+    };
+  }, []);
+
+  const toggleAudio = useCallback(() => {
+    setAudioOn((prev) => {
+      const next = !prev;
+      let rig = audioRef.current;
+      if (!rig) {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return next;
+        const ctx = new AudioCtx();
+        const master = ctx.createGain();
+        master.gain.value = 0;
+        master.connect(ctx.destination);
+        [110, 164.81].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          osc.type = "sine";
+          osc.frequency.value = freq;
+          const gain = ctx.createGain();
+          gain.gain.value = i === 0 ? 0.6 : 0.35;
+          const lfo = ctx.createOscillator();
+          lfo.frequency.value = 0.07 + i * 0.05;
+          const lfoGain = ctx.createGain();
+          lfoGain.gain.value = 0.25;
+          lfo.connect(lfoGain);
+          lfoGain.connect(gain.gain);
+          osc.connect(gain);
+          gain.connect(master);
+          osc.start();
+          lfo.start();
+        });
+        rig = { ctx, master };
+        audioRef.current = rig;
+      }
+      if (rig.ctx.state === "suspended") {
+        rig.ctx.resume().catch(() => {});
+      }
+      const now = rig.ctx.currentTime;
+      rig.master.gain.cancelScheduledValues(now);
+      rig.master.gain.linearRampToValueAtTime(next ? 0.02 : 0, now + (next ? 1.2 : 0.5));
+      return next;
+    });
+  }, []);
+
+  const audioLabel = audioOn ? labels.audioDisable : labels.audioEnable;
 
   // Same page in the other language. Outside a locale (the static 404 before hydration), the other language's home.
   const switchHref = (target: Locale) =>
@@ -222,6 +323,12 @@ export function Header({ locale, nav, labels }: Props) {
 
           {/* Under 360px there is no room for it here: it moves into the mobile menu. */}
           <ThemeButton label={labels.theme} className="max-[374px]:hidden" />
+          <AudioButton
+            audioOn={audioOn}
+            label={audioLabel}
+            onToggle={toggleAudio}
+            className="max-[419px]:hidden min-[420px]:flex"
+          />
 
           <button
             type="button"
@@ -254,8 +361,9 @@ export function Header({ locale, nav, labels }: Props) {
               </Link>
             );
           })}
-          <div className="pt-4 min-[375px]:hidden">
-            <ThemeButton label={labels.theme} />
+          <div className="flex items-center gap-3 pt-4 min-[420px]:hidden">
+            <ThemeButton label={labels.theme} className="min-[375px]:hidden" />
+            <AudioButton audioOn={audioOn} label={audioLabel} onToggle={toggleAudio} className="flex" />
           </div>
         </nav>
       )}
