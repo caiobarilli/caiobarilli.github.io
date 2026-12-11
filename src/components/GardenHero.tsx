@@ -650,8 +650,8 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
               }}
               className={
                 isMobileLayout
-                  ? "balloon is-mobile fixed inset-x-3.5 bottom-3.5 top-auto z-50 flex max-h-[calc(100dvh-84px)] w-auto max-w-none cursor-default flex-col overflow-hidden rounded-[14px] border border-line-strong bg-surface text-ink shadow-xl"
-                  : "balloon absolute z-[25] flex max-h-[min(520px,calc(100vh-96px))] w-[min(460px,calc(100vw-48px))] cursor-default flex-col overflow-hidden rounded-xl border border-line-strong bg-surface text-ink shadow-xl"
+                  ? "balloon is-mobile fixed inset-x-3.5 bottom-3.5 top-auto z-50 flex max-h-[calc(100dvh-84px)] w-auto max-w-none cursor-default flex-col overflow-hidden rounded-[14px] border border-line-strong bg-bg text-ink shadow-xl"
+                  : "balloon absolute z-[25] flex max-h-[min(520px,calc(100vh-96px))] w-[min(460px,calc(100vw-48px))] cursor-default flex-col overflow-hidden rounded-xl border border-line-strong bg-bg text-ink shadow-xl"
               }
               style={
                 !isMobileLayout && balloonPos
@@ -659,29 +659,29 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
                   : undefined
               }
             >
-              <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-[18px] pt-4 pb-[13px]">
-                <div className="min-w-0">
-                  <h2 className="m-0 text-[18px] leading-[1.2] font-[650] tracking-[-0.015em] text-ink">
-                    {activeMeta.name}
-                  </h2>
-                  <div className="mt-1 text-[12.5px] leading-[1.35] font-medium text-accent-text">
-                    {activeMeta.subtitle}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  aria-label={closeBalloonLabel}
-                  onClick={closeBalloon}
-                  className="-mt-1 -mr-1.5 flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-xl leading-none text-muted transition-colors hover:bg-ink/5 hover:text-ink"
-                >
-                  ×
-                </button>
-              </div>
               <div
                 ref={balloonBodyRef}
-                className="garden-balloon-body balloon-body overflow-y-auto overscroll-contain px-[18px] pt-[15px] pb-[18px]"
+                className="garden-balloon-body balloon-body min-h-0 flex-1 overflow-y-auto overscroll-contain"
               >
-                <div className="space-y-[11px] text-[13.75px] leading-[1.66] text-ink-2">
+                <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-bg-blur px-[18px] pt-4 pb-[13px] backdrop-blur-md">
+                  <div className="min-w-0">
+                    <h2 className="m-0 text-[18px] leading-[1.2] font-[650] tracking-[-0.015em] text-ink">
+                      {activeMeta.name}
+                    </h2>
+                    <div className="mt-1 text-[12.5px] leading-[1.35] font-medium text-accent-text">
+                      {activeMeta.subtitle}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={closeBalloonLabel}
+                    onClick={closeBalloon}
+                    className="-mt-1 -mr-1.5 flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-xl leading-none text-muted transition-colors hover:bg-ink/5 hover:text-ink"
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="space-y-[11px] px-[18px] pt-[15px] pb-[18px] text-[13.75px] leading-[1.66] text-ink-2">
                   {activeMeta.paragraphs.map((para, idx) => (
                     <p key={idx} className="m-0">
                       {renderFormattedText(para)}
