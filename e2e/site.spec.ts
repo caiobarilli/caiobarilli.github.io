@@ -62,13 +62,13 @@ test.describe("home", () => {
     const cases: [string, string, string, string][] = [
       [
         "/en/",
-        "Full Stack Engineer · DevOps · Agentic AI",
+        "Agentic Full Stack & DevOps Engineer",
         "Beyond technology, I have a deep appreciation for nature.",
         "Interactive plant garden",
       ],
       [
         "/pt-br/",
-        "Full Stack Engineer · DevOps · Agentic AI",
+        "Agentic Full Stack · Engenheiro DevOps",
         "Além da tecnologia, sou um admirador da natureza.",
         "Jardim interativo de plantas",
       ],
