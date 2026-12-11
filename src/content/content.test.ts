@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { GARDEN_ITEMS, GARDEN_MARKER_IMG, GARDEN_SHELF_IMG } from "./garden";
 import { caseStudyLabel, contentKey, getContent, isLocale, localize, mainProjects, otherProjects, str } from "./index";
 
 const content = getContent();
@@ -85,6 +86,44 @@ describe("Connect MCP ChatGPT subtitle", () => {
       expect(content.ui[locale].mcpGptSub).toContain("Business");
       expect(content.ui[locale].mcpGptSub).toContain("Enterprise/Edu");
       expect(content.ui[locale].mcpGptSub).not.toMatch(/Developer Mode/i);
+    }
+  });
+});
+
+describe("garden content", () => {
+  const interactive = GARDEN_ITEMS.filter((item) => !item.decorative);
+  const decorative = GARDEN_ITEMS.filter((item) => item.decorative);
+
+  it("has 14 interactive plants with non-empty PT and EN content in site.json", () => {
+    expect(interactive).toHaveLength(14);
+    expect(content.gardenPlants).toHaveLength(14);
+
+    for (const item of interactive) {
+      const plant = content.gardenPlants.find((p) => p.id === item.id);
+      expect(plant, `missing gardenPlants entry for ${item.id}`).toBeDefined();
+      for (const locale of ["pt", "en"] as const) {
+        expect(plant!.name[locale].trim().length).toBeGreaterThan(0);
+        expect(plant!.subtitle[locale].trim().length).toBeGreaterThan(0);
+        expect(plant!.paragraphs[locale].length).toBeGreaterThan(0);
+        for (const p of plant!.paragraphs[locale]) {
+          expect(p.trim().length).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it("marks the 2 decorative items (piteco and tablet) as decorative", () => {
+    expect(decorative.map((d) => d.id)).toEqual(["piteco", "tablet"]);
+    for (const item of decorative) {
+      expect(item.decorative).toBe(true);
+    }
+  });
+
+  it("references existing /images/garden/*.webp files on disk", () => {
+    const imgs = [...GARDEN_ITEMS.map((item) => item.img), GARDEN_SHELF_IMG, GARDEN_MARKER_IMG];
+    for (const img of imgs) {
+      expect(img).toMatch(/^\/images\/garden\/[^/]+\.webp$/);
+      expect(existsSync(`public${img}`), `missing public${img}`).toBe(true);
     }
   });
 });
