@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Locale } from "@/content/types";
 import { THEME_KEY } from "./ThemeScript";
 
@@ -45,9 +45,93 @@ function ThemeButton({ label, className = "" }: { label: string; className?: str
 export function Header({ locale, nav, labels }: Props) {
   const pathname = usePathname() ?? `/${locale}/`;
   const [menuOpen, setMenuOpen] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
+  const indicatorRef = useRef<HTMLSpanElement | null>(null);
+  const targetRef = useRef<HTMLAnchorElement | null>(null);
+  const hasMountedRef = useRef(false);
 
   const isActive = (href: string) =>
     href === `/${locale}/` ? pathname === href : pathname.startsWith(href);
+
+  const moveIndicator = useCallback((item: HTMLElement | null, animate: boolean) => {
+    const navEl = navRef.current;
+    const indicator = indicatorRef.current;
+    if (!navEl || !indicator || !item) return;
+
+    const cs = getComputedStyle(item);
+    const pl = parseFloat(cs.paddingLeft) || 0;
+    const pr = parseFloat(cs.paddingRight) || 0;
+    const navRect = navEl.getBoundingClientRect();
+    const itemRect = item.getBoundingClientRect();
+    const w = Math.max(0, itemRect.width - pl - pr);
+    if (w <= 0) return;
+    const x = itemRect.left - navRect.left + navEl.scrollLeft + pl;
+
+    if (!animate) {
+      indicator.classList.remove("is-animated");
+      indicator.style.width = `${w}px`;
+      indicator.style.transform = `translateX(${x}px)`;
+      indicator.classList.add("is-ready");
+      requestAnimationFrame(() => {
+        indicatorRef.current?.classList.add("is-animated");
+      });
+      return;
+    }
+
+    indicator.classList.add("is-ready", "is-animated");
+    indicator.style.width = `${w}px`;
+    indicator.style.transform = `translateX(${x}px)`;
+  }, []);
+
+  const syncIndicator = useCallback(
+    (animate: boolean) => {
+      const navEl = navRef.current;
+      if (!navEl) return;
+      const target =
+        targetRef.current ??
+        navEl.querySelector<HTMLAnchorElement>('a[aria-current="page"]') ??
+        navEl.querySelector<HTMLAnchorElement>("a");
+      moveIndicator(target, animate);
+    },
+    [moveIndicator],
+  );
+
+  useEffect(() => {
+    targetRef.current = null;
+    syncIndicator(hasMountedRef.current);
+    hasMountedRef.current = true;
+  }, [pathname, locale, syncIndicator]);
+
+  useEffect(() => {
+    const navEl = navRef.current;
+    if (!navEl) return;
+
+    let rafId: number | null = null;
+    const scheduleSync = () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        syncIndicator(false);
+      });
+    };
+
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(scheduleSync) : null;
+    observer?.observe(navEl);
+
+    let active = true;
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (active) syncIndicator(false);
+      });
+    }
+
+    return () => {
+      active = false;
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      observer?.disconnect();
+    };
+  }, [syncIndicator]);
 
   // Same page in the other language. Outside a locale (the static 404 before hydration), the other language's home.
   const switchHref = (target: Locale) =>
@@ -59,12 +143,35 @@ export function Header({ locale, nav, labels }: Props) {
 
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-bg-blur backdrop-blur-md">
-      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 max-[376px]:gap-3 px-[clamp(20px,4vw,48px)] py-2.5">
-        <Link href={`/${locale}/`} className="flex min-h-11 items-center font-mono text-[15px] font-medium">
+      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 max-[376px]:gap-3 min-[860px]:grid min-[860px]:grid-cols-[1fr_auto_1fr] px-[clamp(20px,4vw,48px)] py-2.5">
+        <Link href={`/${locale}/`} className="flex min-h-11 items-center font-mono text-[15px] font-medium min-[860px]:justify-self-start">
           <span className="text-accent-text">~/</span>caio.barilli
         </Link>
 
-        <nav aria-label="Main" className="hidden gap-0.5 rounded-full border border-line bg-surface p-1 min-[860px]:flex">
+        <nav
+          ref={navRef}
+          aria-label="Main"
+          onMouseLeave={() => {
+            const navEl = navRef.current;
+            const focused = document.activeElement;
+            if (navEl && focused instanceof HTMLAnchorElement && navEl.contains(focused)) {
+              targetRef.current = focused;
+              moveIndicator(focused, true);
+            } else {
+              targetRef.current = null;
+              syncIndicator(true);
+            }
+          }}
+          onBlur={(e) => {
+            const navEl = navRef.current;
+            if (navEl && e.relatedTarget instanceof Node && navEl.contains(e.relatedTarget)) {
+              return;
+            }
+            targetRef.current = null;
+            syncIndicator(true);
+          }}
+          className="relative hidden items-center gap-1.5 min-[860px]:flex min-[860px]:justify-self-center"
+        >
           {nav.map((item) => {
             const active = isActive(item.href);
             return (
@@ -72,19 +179,33 @@ export function Header({ locale, nav, labels }: Props) {
                 key={item.key}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
+                onMouseEnter={(e) => {
+                  targetRef.current = e.currentTarget;
+                  moveIndicator(e.currentTarget, true);
+                }}
+                onFocus={(e) => {
+                  targetRef.current = e.currentTarget;
+                  moveIndicator(e.currentTarget, true);
+                }}
                 className={
                   active
-                    ? "rounded-full bg-chip px-4 py-2 text-sm font-medium text-ink"
-                    : "rounded-full px-4 py-2 text-sm font-medium text-muted hover:text-ink"
+                    ? "relative inline-flex items-center px-3.5 py-2 text-sm font-medium leading-[1.2] text-ink transition-colors"
+                    : "relative inline-flex items-center px-3.5 py-2 text-sm font-medium leading-[1.2] text-muted transition-colors hover:text-ink"
                 }
               >
                 {item.label}
               </Link>
             );
           })}
+          <span
+            ref={indicatorRef}
+            aria-hidden="true"
+            data-testid="nav-indicator"
+            className="nav-indicator pointer-events-none absolute bottom-0.5 left-0 h-0.5 w-0 bg-accent-text"
+          />
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-[860px]:justify-self-end">
           <div role="group" aria-label={labels.lang} className="flex rounded-full border border-line-strong font-mono text-xs font-medium">
             {langs.map((l) =>
               l.code === locale ? (

@@ -320,6 +320,38 @@ test.describe("header", () => {
     await page.locator("#mobile-nav").getByRole("link", { name: "Experience" }).click();
     await expect(page).toHaveURL(/\/en\/experience\/$/);
   });
+
+  test("the desktop nav indicator tracks the active link, hover, and focus", async ({ page, isMobile }) => {
+    test.skip(isMobile, "desktop nav indicator only");
+    await page.goto("/en/about/");
+    const nav = page.getByRole("navigation", { name: "Main" });
+    const indicator = nav.getByTestId("nav-indicator");
+    const aboutLink = nav.getByRole("link", { name: "About" });
+    const projectsLink = nav.getByRole("link", { name: "Projects" });
+    const experienceLink = nav.getByRole("link", { name: "Experience" });
+
+    await expect(indicator).toHaveCSS("opacity", "1");
+
+    const expectUnder = async (link: typeof aboutLink) => {
+      await expect(async () => {
+        const indBox = await indicator.boundingBox();
+        const linkBox = await link.boundingBox();
+        expect(indBox).not.toBeNull();
+        expect(linkBox).not.toBeNull();
+        expect(indBox!.width).toBeGreaterThan(0);
+        expect(indBox!.x).toBeGreaterThanOrEqual(linkBox!.x - 1);
+        expect(indBox!.x + indBox!.width).toBeLessThanOrEqual(linkBox!.x + linkBox!.width + 1);
+      }).toPass();
+    };
+
+    await expectUnder(aboutLink);
+
+    await projectsLink.hover();
+    await expectUnder(projectsLink);
+
+    await experienceLink.focus();
+    await expectUnder(experienceLink);
+  });
 });
 
 test.describe("narrow header", () => {
