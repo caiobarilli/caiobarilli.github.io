@@ -1,7 +1,7 @@
 <h1 align="center">caiobarilli.github.io</h1>
 
 <p align="center">
-  Personal portfolio of Caio Barilli — Full Stack engineer, DevOps and agentic workflows.
+  Personal portfolio of Caio Barilli — Full Stack Engineer, DevOps, and Agentic AI.
   <br />
   <a href="https://caiobarilli.github.io"><strong>caiobarilli.github.io</strong></a>
 </p>

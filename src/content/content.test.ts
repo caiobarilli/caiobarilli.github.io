@@ -65,8 +65,8 @@ describe("root redirect page", () => {
   it("carries the current home wording, not the old one", () => {
     const html = readFileSync("public/index.html", "utf8");
     expect(html).not.toContain("develop it with AI agents");
-    expect(html).toContain("ship with infrastructure as code, and develop with AI agents");
-    expect(content.ui.en.heroLine).toContain("ship with infrastructure as code, and develop with AI agents");
+    expect(html).toContain("Software engineering, full-stack development, cloud infrastructure, and agentic workflows.");
+    expect(content.ui.en.heroLine).toContain("Software engineering, full-stack development, cloud infrastructure, and agentic workflows.");
   });
 });
 
