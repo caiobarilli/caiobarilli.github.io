@@ -17,7 +17,7 @@ export function ThemeSync() {
       // Storage can be blocked; fall back to the system preference.
     }
     if (theme !== "light" && theme !== "dark") {
-      theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      theme = "light";
     }
     const root = document.documentElement;
     if (root.dataset.theme !== theme) root.dataset.theme = theme;

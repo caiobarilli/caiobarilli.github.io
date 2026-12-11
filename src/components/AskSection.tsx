@@ -576,7 +576,7 @@ export function AskSection({ locale, questions, labels, contact }: Props) {
       >
         <div className="ask-drawer-inner">
           <div>
-            <form onSubmit={handleSubmit} className="mt-0 mb-3.5 flex max-w-[46rem] flex-col items-stretch gap-2.5 sm:flex-row">
+            <form onSubmit={handleSubmit} className="mt-0 mb-3.5 flex w-full flex-col items-stretch gap-2.5 sm:flex-row">
         <div className="relative flex min-h-[52px] flex-1 items-center gap-2.5 rounded-full border border-line-strong bg-surface pr-2 pl-4 transition-colors focus-within:border-accent-line sm:pl-5">
           <label htmlFor="ask-input" className="flex-none font-mono text-sm whitespace-nowrap text-accent-text select-none">
             caio@wsl:~$
@@ -709,7 +709,7 @@ export function AskSection({ locale, questions, labels, contact }: Props) {
         {labels.srHint}
       </p>
 
-      <div className="flex max-w-[52rem] flex-wrap items-center gap-2" role="group" aria-label={labels.suggestionsGroup}>
+      <div className="flex w-full flex-wrap items-center gap-2" role="group" aria-label={labels.suggestionsGroup}>
         <span className="mr-1 text-[13px] text-faint">{labels.suggestionsLabel}</span>
         {suggestions.map((q) => (
           <button
@@ -734,7 +734,7 @@ export function AskSection({ locale, questions, labels, contact }: Props) {
         <div
           data-testid="ask-output-loading"
           aria-live="polite"
-          className="mt-5 max-w-[46rem] overflow-hidden rounded-[14px] border border-line bg-stripe"
+          className="mt-5 w-full overflow-hidden rounded-[14px] border border-line bg-stripe"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2 font-mono text-xs text-faint">
             <span>{labels.sessionLabel}</span>
@@ -758,7 +758,7 @@ export function AskSection({ locale, questions, labels, contact }: Props) {
         <div
           data-testid="ask-output-answer"
           aria-live="polite"
-          className="mt-5 max-w-[46rem] overflow-hidden rounded-[14px] border border-line bg-stripe"
+          className="mt-5 w-full overflow-hidden rounded-[14px] border border-line bg-stripe"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2 font-mono text-xs text-faint">
             <span>{labels.sessionLabel}</span>
@@ -814,7 +814,7 @@ export function AskSection({ locale, questions, labels, contact }: Props) {
         <div
           data-testid="ask-output-unsupported"
           aria-live="polite"
-          className="mt-5 max-w-[46rem] overflow-hidden rounded-[14px] border border-line-strong bg-stripe"
+          className="mt-5 w-full overflow-hidden rounded-[14px] border border-line-strong bg-stripe"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2 font-mono text-xs text-faint">
             <span>{labels.sessionLabel}</span>
@@ -831,7 +831,7 @@ export function AskSection({ locale, questions, labels, contact }: Props) {
         <div
           data-testid="ask-output-error"
           aria-live="assertive"
-          className="mt-5 max-w-[46rem] overflow-hidden rounded-[14px] border border-error bg-stripe"
+          className="mt-5 w-full overflow-hidden rounded-[14px] border border-error bg-stripe"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2 font-mono text-xs text-faint">
             <span>caio@mcp</span>
@@ -855,7 +855,7 @@ export function AskSection({ locale, questions, labels, contact }: Props) {
         </div>
       )}
 
-      <div className="mt-7 grid max-w-[52rem] grid-cols-1 gap-px overflow-hidden rounded-[14px] border border-line bg-line sm:grid-cols-2">
+      <div className="mt-7 grid w-full grid-cols-1 gap-px overflow-hidden rounded-[14px] border border-line bg-line sm:grid-cols-2">
         <div className="bg-surface px-4.5 py-4">
           <h3 className="mb-2 font-mono text-[13px] font-semibold text-ink">{labels.card1Question}</h3>
           <p className="text-[13.5px] leading-[1.55] text-muted">{labels.card1Answer}</p>

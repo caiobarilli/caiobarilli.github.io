@@ -679,7 +679,7 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
               </div>
               <div
                 ref={balloonBodyRef}
-                className="balloon-body overflow-y-auto overscroll-contain px-[18px] pt-[15px] pb-[18px]"
+                className="garden-balloon-body balloon-body overflow-y-auto overscroll-contain px-[18px] pt-[15px] pb-[18px]"
               >
                 <div className="space-y-[11px] text-[13.75px] leading-[1.66] text-ink-2">
                   {activeMeta.paragraphs.map((para, idx) => (

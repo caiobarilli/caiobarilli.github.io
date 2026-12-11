@@ -320,6 +320,13 @@ test.describe("header", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Sobre" })).toBeVisible();
   });
 
+  test("new visitors default to light theme when no preference is saved", async ({ page }) => {
+    await page.goto("/en/");
+    const html = page.locator("html");
+    await expect(html).toHaveAttribute("data-theme", "light");
+    expect(await page.evaluate(() => localStorage.getItem("cb-theme"))).toBeNull();
+  });
+
   test("the theme switch flips the theme and survives a reload", async ({ page }) => {
     await page.goto("/en/");
     const html = page.locator("html");
