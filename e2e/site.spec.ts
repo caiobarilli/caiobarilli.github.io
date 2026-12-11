@@ -58,46 +58,45 @@ test.describe("home", () => {
     await expect(titles).toHaveText(featured);
   });
 
-  test("the hero links to the projects page", async ({ page }) => {
-    await page.goto("/en/");
-    await page.getByRole("link", { name: "See the work" }).click();
-    await expect(page).toHaveURL(/\/en\/projects\/$/);
-  });
-
-  test("the hero has an e-mail button and a LinkedIn link", async ({ page }) => {
-    await page.goto("/en/");
-    const hero = page.locator("main section").first();
-    await expect(hero.getByRole("button", { name: "E-mail" }).or(hero.getByRole("link", { name: "E-mail" }))).toHaveCount(1);
-    await expect(hero.getByRole("link", { name: "LinkedIn ↗" })).toHaveAttribute("href", "https://www.linkedin.com/in/caio-barilli");
-  });
-
-  const emailPages: [string, string][] = [["/en/", "Copied!"]];
-  for (const [path, copied] of emailPages) {
-    test(`the e-mail button on ${path} copies the address on desktop and is a mailto: link on a phone`, async ({ page, context, isMobile }) => {
+  test("the garden hero renders localized title, text, 2 shelves, 14 interactive plants, and 2 decorative items without horizontal overflow", async ({ page }) => {
+    const cases: [string, string, string, string][] = [
+      [
+        "/en/",
+        "Agentic Full Stack & DevOps Engineer",
+        "Beyond technology, I have a deep appreciation for nature.",
+        "Interactive plant garden",
+      ],
+      [
+        "/pt-br/",
+        "Agentic Full Stack · Engenheiro DevOps",
+        "Além da tecnologia, sou um admirador da natureza.",
+        "Jardim interativo de plantas",
+      ],
+    ];
+    for (const [path, title, textSnippet, ariaLabel] of cases) {
       await page.goto(path);
-      if (isMobile) {
-        const link = page.getByRole("link", { name: "E-mail", exact: true });
-        await expect(link).toBeVisible();
-        await expect(link).toHaveAttribute("href", "mailto:caiobarilli@gmail.com");
-        await expect(page.getByRole("button", { name: "E-mail", exact: true })).toHaveCount(0);
-        return;
+      const hero = page.locator("main section").first();
+      await expect(hero.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await expect(hero.getByText(textSnippet, { exact: false })).toBeVisible();
+
+      const scene = hero.locator(".scene");
+      await expect(scene).toHaveAttribute("aria-label", ariaLabel);
+      await expect(scene.locator("img.glass")).toHaveCount(2);
+
+      const interactivePlants = scene.locator("button[data-plant]");
+      await expect(interactivePlants).toHaveCount(14);
+      await expect(interactivePlants.first()).toBeVisible();
+
+      for (const id of ["piteco", "tablet"]) {
+        const decorative = scene.locator(`[data-plant="${id}"]`);
+        await expect(decorative).toHaveCount(1);
+        await expect(decorative).toHaveAttribute("aria-hidden", "true");
       }
-      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-      const button = page.getByRole("button", { name: "E-mail", exact: true });
-      const done = page.getByRole("button", { name: copied });
-      await expect(button).toBeVisible();
-      await expect(page.getByRole("link", { name: "E-mail", exact: true })).toHaveCount(0);
-      // The page is static: retry the click until React has hydrated the handler.
-      await expect(async () => {
-        await button.click();
-        await expect(page.locator("[aria-live=polite]").first()).toHaveText(copied, { timeout: 500 });
-      }).toPass();
-      await expect(done).toBeVisible();
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("caiobarilli@gmail.com");
-      await expect(button).toBeVisible({ timeout: 4000 });
-      await expect(page.locator("[aria-live=polite]").first()).toHaveText("");
-    });
-  }
+
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(overflow).toBe(false);
+    }
+  });
 
   test("the contact page links each language to its own résumé PDF, above the e-mail row and only once", async ({ page, request }) => {
     const links: [string, string, string][] = [
@@ -192,17 +191,6 @@ test.describe("home", () => {
     }).toPass();
   });
 
-  test("when the clipboard is blocked the button shows the address", async ({ page, isMobile }) => {
-    test.skip(isMobile, "phones use the mailto: link");
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("blocked")) } });
-    });
-    await page.goto("/en/");
-    await expect(async () => {
-      await page.getByRole("button", { name: "E-mail", exact: true }).click();
-      await expect(page.locator("main section").first().getByRole("button", { name: "caiobarilli@gmail.com" })).toBeVisible({ timeout: 500 });
-    }).toPass();
-  });
 
   test("pages carry a link preview, and the sitemap and robots exist", async ({ page, request }) => {
     const pages: [string, string][] = [["/pt-br/projects/keeptask/", "og-pt-br.png"], ["/en/", "og-en.png"]];
@@ -274,8 +262,8 @@ test.describe("header", () => {
   test("keyboard focus keeps a pill button round", async ({ page, isMobile }) => {
     test.skip(isMobile, "needs a keyboard");
     await page.goto("/pt-br/");
-    const target = page.getByRole("link", { name: "Ver os projetos" });
-    for (let i = 0; i < 20 && !(await target.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    const target = page.locator("section#ask").getByRole("button", { name: "Perguntar" });
+    for (let i = 0; i < 40 && !(await target.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
     await expect(target).toBeFocused();
     const { radius, height } = await target.evaluate((el) => ({
       radius: parseFloat(getComputedStyle(el).borderTopLeftRadius),
