@@ -15,6 +15,7 @@ export type GardenItem = {
   img: string;
   shelf: "top" | "bottom";
   x: number;
+  mobileX?: number;
   h: number;
   dy?: number;
   ref: GardenItemRef;
@@ -22,6 +23,7 @@ export type GardenItem = {
   potFrac?: number;
   marker?: GardenItemMarker;
   decorative?: boolean;
+  hideOnMobile?: boolean;
 };
 
 export type GardenBreakpoint = {
@@ -136,6 +138,7 @@ export const GARDEN_ITEMS: GardenItem[] = [
     img: "/images/garden/plant-10.webp",
     shelf: "bottom",
     x: 22.5,
+    mobileX: 22.2,
     h: 160,
     ref: { ft: 0.225, fb: 0.856, fl: 0.117, fr: 0.875 },
     ar: 0.75,
@@ -146,6 +149,7 @@ export const GARDEN_ITEMS: GardenItem[] = [
     img: "/images/garden/obj-piteco-gold.webp",
     shelf: "bottom",
     x: 33,
+    mobileX: 33.6,
     h: 185,
     dy: 0.04,
     ref: { ft: 0, fb: 1, fl: 0, fr: 1 },
@@ -157,6 +161,7 @@ export const GARDEN_ITEMS: GardenItem[] = [
     img: "/images/garden/plant-11.webp",
     shelf: "bottom",
     x: 43,
+    mobileX: 45,
     h: 174,
     ref: { ft: 0.119, fb: 0.894, fl: 0.067, fr: 0.95 },
     ar: 0.75,
@@ -167,6 +172,7 @@ export const GARDEN_ITEMS: GardenItem[] = [
     img: "/images/garden/plant-12.webp",
     shelf: "bottom",
     x: 54,
+    mobileX: 56.4,
     h: 125,
     ref: { ft: 0.142, fb: 0.9, fl: 0.183, fr: 0.808 },
     ar: 1,
@@ -177,6 +183,7 @@ export const GARDEN_ITEMS: GardenItem[] = [
     img: "/images/garden/plant-13.webp",
     shelf: "bottom",
     x: 63,
+    mobileX: 67.8,
     h: 145,
     ref: { ft: 0.15, fb: 0.917, fl: 0.233, fr: 0.817 },
     ar: 1,
@@ -187,6 +194,7 @@ export const GARDEN_ITEMS: GardenItem[] = [
     img: "/images/garden/plant-14.webp",
     shelf: "bottom",
     x: 72,
+    mobileX: 79.2,
     h: 185,
     ref: { ft: 0.144, fb: 0.95, fl: 0.217, fr: 0.842 },
     ar: 0.75,
@@ -202,6 +210,7 @@ export const GARDEN_ITEMS: GardenItem[] = [
     ref: { ft: 0.25, fb: 0.75, fl: 0.05, fr: 0.95 },
     ar: 0.6666666666666666,
     decorative: true,
+    hideOnMobile: true,
   },
   {
     id: "jiboia",

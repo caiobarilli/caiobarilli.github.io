@@ -58,7 +58,7 @@ test.describe("home", () => {
     await expect(titles).toHaveText(featured);
   });
 
-  test("the garden hero renders localized title, text, 2 shelves, 14 interactive plants, and 2 decorative items without horizontal overflow", async ({ page }) => {
+  test("the garden hero renders localized title, text, 2 shelves, 14 interactive plants, and decorative items without horizontal overflow", async ({ page, isMobile }) => {
     const cases: [string, string, string, string][] = [
       [
         "/en/",
@@ -87,10 +87,16 @@ test.describe("home", () => {
       await expect(interactivePlants).toHaveCount(14);
       await expect(interactivePlants.first()).toBeVisible();
 
-      for (const id of ["piteco", "tablet"]) {
-        const decorative = scene.locator(`[data-plant="${id}"]`);
-        await expect(decorative).toHaveCount(1);
-        await expect(decorative).toHaveAttribute("aria-hidden", "true");
+      const piteco = scene.locator('[data-plant="piteco"]');
+      await expect(piteco).toHaveCount(1);
+      await expect(piteco).toHaveAttribute("aria-hidden", "true");
+
+      const tablet = scene.locator('[data-plant="tablet"]');
+      if (isMobile) {
+        await expect(tablet).toHaveCount(0);
+      } else {
+        await expect(tablet).toHaveCount(1);
+        await expect(tablet).toHaveAttribute("aria-hidden", "true");
       }
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

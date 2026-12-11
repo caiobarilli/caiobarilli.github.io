@@ -438,6 +438,7 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
           />
 
           {GARDEN_ITEMS.map((item) => {
+            if (isMobileLayout && item.hideOnMobile) return null;
             let itemStyle: React.CSSProperties | undefined;
             let imgWidth: number | undefined;
             let markerData:
@@ -470,7 +471,8 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
                 line +
                 (item.potFrac ? (item.ref.fb - item.potFrac) * imgH : 0) +
                 (item.dy ? item.dy * sceneSize.height : 0);
-              const contentLeft = (item.x / 100) * sceneSize.width - contentW / 2;
+              const itemX = isMobileLayout && item.mobileX !== undefined ? item.mobileX : item.x;
+              const contentLeft = (itemX / 100) * sceneSize.width - contentW / 2;
               const contentTop = contentBottom - contentH;
               const btnLeft = contentLeft - item.ref.fl * imgW;
               const btnTop = contentTop - item.ref.ft * imgH;

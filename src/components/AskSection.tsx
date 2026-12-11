@@ -576,7 +576,16 @@ export function AskSection({ locale, questions, labels, contact }: Props) {
       >
         <div className="ask-drawer-inner">
           <div>
-            <form onSubmit={handleSubmit} className="mt-0 mb-3.5 flex w-full flex-col items-stretch gap-2.5 sm:flex-row">
+            <form
+              onSubmit={handleSubmit}
+              onFocus={() => notifyTyping(true)}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  notifyTyping(false);
+                }
+              }}
+              className="mt-0 mb-3.5 flex w-full flex-col items-stretch gap-2.5 sm:flex-row"
+            >
         <div className="relative flex min-h-[52px] flex-1 items-center gap-2.5 rounded-full border border-line-strong bg-surface pr-2 pl-4 transition-colors focus-within:border-accent-line sm:pl-5">
           <label htmlFor="ask-input" className="flex-none font-mono text-sm whitespace-nowrap text-accent-text select-none">
             caio@wsl:~$
@@ -586,8 +595,6 @@ export function AskSection({ locale, questions, labels, contact }: Props) {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onFocus={() => notifyTyping(true)}
-            onBlur={() => notifyTyping(false)}
             autoComplete="off"
             spellCheck={false}
             maxLength={ASK_MAX_QUESTION_CHARS}
