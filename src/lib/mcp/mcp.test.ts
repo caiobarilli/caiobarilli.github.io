@@ -57,6 +57,10 @@ describe("MCP deterministic router", () => {
       // get_achievements
       { q: "Quais são as conquistas, marcos e ponto de virada do Caio?", locale: "pt-br", tool: "get_achievements", expectedArgs: { lang: "pt-br" } },
       { q: "What are Caio's open source milestones and non-coding skills?", locale: "en", tool: "get_achievements", expectedArgs: { lang: "en" } },
+      { q: "Como funciona a orquestração com Google Antigravity, Swarm e OpenDesign?", locale: "pt-br", tool: "get_stack", expectedArgs: { lang: "pt-br", domain: "ai-agents" } },
+      { q: "Does Caio work with Playwright, WCAG accessibility and Clean Architecture?", locale: "en", tool: "get_stack", expectedArgs: { lang: "en", domain: "backend" } },
+      { q: "Quais eventos como WordCamp e PHP Day o Caio participou?", locale: "pt-br", tool: "get_achievements", expectedArgs: { lang: "pt-br" } },
+      { q: "What is Caio's experience with dbt, Trino and Data Lakehouse?", locale: "en", tool: "get_project", expectedArgs: { slug: "info4all", lang: "en" } },
     ];
 
     for (const c of cases) {

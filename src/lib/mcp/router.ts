@@ -12,7 +12,7 @@ function normalizeQuery(input: string): string {
 
 const PROJECT_SLUG_PATTERNS: { slug: McpProjectSlug; pattern: RegExp }[] = [
   { slug: "keeptask", pattern: /\bkeeptask\b/ },
-  { slug: "info4all", pattern: /\b(info4all|datalake|data lake)\b/ },
+  { slug: "info4all", pattern: /\b(info4all|datalake|data lake\w*|lakehouse|medallion|dbt|trino|minio|prefect|engenharia de dados|data engineering)\b/ },
   { slug: "phporto", pattern: /\b(phporto|hyper-?v)\b/ },
   { slug: "phparrot", pattern: /\b(phparrot|ollama|ia local|local ai)\b/ },
   { slug: "uvalab", pattern: /\b(uvalab|sage theme)\b/ },
@@ -87,7 +87,12 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  if (/\b(experienc\w*|carreira|career|tempo de|quantos anos|how many years|how much\b.*\bexperience|trabalhou|worked|emprego|jobs|historico|history|wsl|windows)\b/.test(q)) {
+  if (
+    !/\b(linguage\w*|language\w*|framework\w*)\b/.test(q) &&
+    /\b(experienc\w*|carreira|career|tempo de|quantos anos|how many years|how much\b.*\bexperience|trabalhou|worked|emprego|jobs|historico|history|wsl|windows)\b/.test(
+      q,
+    )
+  ) {
     return {
       supported: true,
       tool: "get_experience",
@@ -96,7 +101,7 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
   }
 
   // 4. Tech stack, DevOps, AI agents & testing (`get_stack`)
-  if (/\b(agente|agentes|agent|agents|agentic|ia\b|ai\b|llm)\b/.test(q)) {
+  if (/\b(agente|agentes|agent|agents|agentic|ia\b|ai\b|llm|antigravity|opendesign|swarm|litellm|finops|context engineering|engenharia de contexto|guardrail\w*|orquestra\w*|orchestrat\w*)\b/.test(q)) {
     return {
       supported: true,
       tool: "get_stack",
@@ -104,7 +109,7 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  if (/\b(devops|docker|terraform|aws|infra\w*|deploy\w*|ci\/cd|cicd|github actions|cloud|provisiona\w*|linux)\b/.test(q)) {
+  if (/\b(devops|docker|terraform|aws|azure|gitlab|jenkins|devsecops|trivy|sbom|vmware|homelab|cloudflare|infra\w*|deploy\w*|ci\/cd|cicd|github actions|cloud|provisiona\w*|linux)\b/.test(q)) {
     return {
       supported: true,
       tool: "get_stack",
@@ -112,7 +117,7 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  if (/\b(testa\w*|teste\w*|test|tests|testing|pest|phpunit|phpstan|qualidade|quality|backend|back-end|livewire|inertia|mysql|redis|horizon)\b/.test(q)) {
+  if (/\b(testa\w*|teste\w*|test|tests|testing|pest|phpunit|phpstan|playwright|vitest|jest|wcag|acessibilidade|accessibility|qualidade|quality|arquitetura|architecture|clean architecture|solid|ddd|tdd|graphql|websocket\w*|mariadb|postgres\w*|mongodb|sqlite|backend|back-end|livewire|inertia|mysql|redis|horizon)\b/.test(q)) {
     return {
       supported: true,
       tool: "get_stack",
@@ -137,7 +142,12 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  if (/\b(stack|tecnolog\w*|tech|ferramenta\w*|tool|tools|linguage\w*|language\w*|php|laravel|typescript|javascript|wordpress|node|nextjs|nestjs|angular|python)\b/.test(q)) {
+  if (
+    !/\b(wordcamp|php day|laravel day|larust|portfolio garden)\b/.test(q) &&
+    /\b(stack|tecnolog\w*|tech|ferramenta\w*|tool|tools|linguage\w*|language\w*|framework\w*|php|laravel|typescript|javascript|wordpress|node|nextjs|nestjs|angular|python|rust)\b/.test(
+      q,
+    )
+  ) {
     return {
       supported: true,
       tool: "get_stack",
@@ -160,7 +170,7 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
 
   // 6. Achievements, milestones & turning point (`get_achievements`)
   if (
-    /\b(conquista\w*|achievement\w*|marco\w*|milestone\w*|ponto de virada|virada|turning point|open source|contribuic\w*|pull request\w*|hermes|pagar\.?me|pagarme|fora de codigo|non-coding|habilidades fora)\b/.test(
+    /\b(conquista\w*|achievement\w*|marco\w*|milestone\w*|ponto de virada|virada|turning point|open source|contribuic\w*|pull request\w*|hermes|pagar\.?me|pagarme|fora de codigo|non-coding|habilidades fora|wordcamp|php day|laravel day|larust|portfolio garden)\b/.test(
       q,
     )
   ) {
@@ -280,7 +290,7 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
   }
 
   // 10. Profile, availability, story & contact (`get_profile`)
-  if (/\b(historia|story|trajetoria|journey)\b/.test(q)) {
+  if (/\b(historia|story|trajetoria|journey|background)\b/.test(q)) {
     return {
       supported: true,
       tool: "get_profile",
@@ -289,7 +299,7 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
   }
 
   if (
-    /\b(quem e|who is|sobre o caio|about caio|perfil|profile|resumo|summary|vaga|vagas|role|roles|disponiv\w*|available|availability|aberto a|open to|contato|contact|falar com|reach|linkedin|github|fuso|timezone)\b/.test(
+    /\b(quem e|who is|sobre o caio|about caio|perfil|profile|resumo|summary|vaga|vagas|role|roles|disponiv\w*|available|availability|aberto a|open to|contato|contact|falar com|reach|linkedin|github|fuso|timezone|engenharia de software|software engineering)\b/.test(
       q,
     )
   ) {
