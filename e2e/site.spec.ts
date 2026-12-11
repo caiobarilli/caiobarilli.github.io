@@ -58,46 +58,92 @@ test.describe("home", () => {
     await expect(titles).toHaveText(featured);
   });
 
-  test("the hero links to the projects page", async ({ page }) => {
-    await page.goto("/en/");
-    await page.getByRole("link", { name: "See the work" }).click();
-    await expect(page).toHaveURL(/\/en\/projects\/$/);
-  });
-
-  test("the hero has an e-mail button and a LinkedIn link", async ({ page }) => {
-    await page.goto("/en/");
-    const hero = page.locator("main section").first();
-    await expect(hero.getByRole("button", { name: "E-mail" }).or(hero.getByRole("link", { name: "E-mail" }))).toHaveCount(1);
-    await expect(hero.getByRole("link", { name: "LinkedIn ↗" })).toHaveAttribute("href", "https://www.linkedin.com/in/caio-barilli");
-  });
-
-  const emailPages: [string, string][] = [["/en/", "Copied!"]];
-  for (const [path, copied] of emailPages) {
-    test(`the e-mail button on ${path} copies the address on desktop and is a mailto: link on a phone`, async ({ page, context, isMobile }) => {
+  test("the garden hero renders localized title, text, 2 shelves, 14 interactive plants, and decorative items without horizontal overflow", async ({ page, isMobile }) => {
+    const cases: [string, string, string, string][] = [
+      [
+        "/en/",
+        "Agentic Full Stack & DevOps Engineer",
+        "Beyond technology, I have a deep appreciation for nature.",
+        "Interactive plant garden",
+      ],
+      [
+        "/pt-br/",
+        "Agentic Full Stack · Engenheiro DevOps",
+        "Além da tecnologia, sou um admirador da natureza.",
+        "Jardim interativo de plantas",
+      ],
+    ];
+    for (const [path, title, textSnippet, ariaLabel] of cases) {
       await page.goto(path);
+      const hero = page.locator("main section").first();
+      await expect(hero.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await expect(hero.getByText(textSnippet, { exact: false })).toBeVisible();
+
+      const scene = hero.locator(".scene");
+      await expect(scene).toHaveAttribute("aria-label", ariaLabel);
+      await expect(scene.locator("img.glass")).toHaveCount(2);
+
+      const interactivePlants = scene.locator("button[data-plant]");
+      await expect(interactivePlants).toHaveCount(14);
+      await expect(interactivePlants.first()).toBeVisible();
+
+      const piteco = scene.locator('[data-plant="piteco"]');
+      await expect(piteco).toHaveCount(1);
+      await expect(piteco).toHaveAttribute("aria-hidden", "true");
+
+      const tablet = scene.locator('[data-plant="tablet"]');
       if (isMobile) {
-        const link = page.getByRole("link", { name: "E-mail", exact: true });
-        await expect(link).toBeVisible();
-        await expect(link).toHaveAttribute("href", "mailto:caiobarilli@gmail.com");
-        await expect(page.getByRole("button", { name: "E-mail", exact: true })).toHaveCount(0);
-        return;
+        await expect(tablet).toHaveCount(0);
+      } else {
+        await expect(tablet).toHaveCount(1);
+        await expect(tablet).toHaveAttribute("aria-hidden", "true");
       }
-      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-      const button = page.getByRole("button", { name: "E-mail", exact: true });
-      const done = page.getByRole("button", { name: copied });
-      await expect(button).toBeVisible();
-      await expect(page.getByRole("link", { name: "E-mail", exact: true })).toHaveCount(0);
-      // The page is static: retry the click until React has hydrated the handler.
-      await expect(async () => {
-        await button.click();
-        await expect(page.locator("[aria-live=polite]").first()).toHaveText(copied, { timeout: 500 });
-      }).toPass();
-      await expect(done).toBeVisible();
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("caiobarilli@gmail.com");
-      await expect(button).toBeVisible({ timeout: 4000 });
-      await expect(page.locator("[aria-live=polite]").first()).toHaveText("");
-    });
-  }
+
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(overflow).toBe(false);
+    }
+  });
+
+  test("clicking a garden plant opens a localized balloon with paragraphs, and Escape closes it", async ({ page }) => {
+    const cases: [string, string, string, string][] = [
+      ["/en/", "Lavender", "PHP", "Close card"],
+      ["/pt-br/", "Lavanda", "PHP", "Fechar cartão"],
+    ];
+    for (const [path, name, subtitle, closeLabel] of cases) {
+      await page.goto(path);
+      const plant = page.locator('button[data-plant="lavanda"]');
+      await expect(plant).toHaveAttribute("aria-expanded", "false");
+      await plant.click();
+      await expect(plant).toHaveAttribute("aria-expanded", "true");
+
+      const dialog = page.getByRole("dialog", { name: `${name} — ${subtitle}` });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("heading", { level: 2, name })).toBeVisible();
+      await expect(dialog.getByText(subtitle, { exact: true })).toBeVisible();
+      expect(await dialog.locator("p").count()).toBeGreaterThan(0);
+      await expect(dialog.locator("strong").first()).toBeVisible();
+      await expect(dialog.getByRole("button", { name: closeLabel })).toBeVisible();
+
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(plant).toHaveAttribute("aria-expanded", "false");
+    }
+  });
+
+  test("on mobile, clicking a garden plant opens a fixed bottom-sheet balloon", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 720 });
+    await page.goto("/pt-br/");
+    const plant = page.locator('button[data-plant="lavanda"]');
+    await plant.click();
+    const dialog = page.getByRole("dialog", { name: "Lavanda — PHP" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveClass(/is-mobile/);
+    const box = await dialog.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y + box!.height).toBeGreaterThanOrEqual(690);
+    await page.locator(".balloon-backdrop").click({ position: { x: 10, y: 10 } });
+    await expect(dialog).toHaveCount(0);
+  });
 
   test("the contact page links each language to its own résumé PDF, above the e-mail row and only once", async ({ page, request }) => {
     const links: [string, string, string][] = [
@@ -192,17 +238,6 @@ test.describe("home", () => {
     }).toPass();
   });
 
-  test("when the clipboard is blocked the button shows the address", async ({ page, isMobile }) => {
-    test.skip(isMobile, "phones use the mailto: link");
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("blocked")) } });
-    });
-    await page.goto("/en/");
-    await expect(async () => {
-      await page.getByRole("button", { name: "E-mail", exact: true }).click();
-      await expect(page.locator("main section").first().getByRole("button", { name: "caiobarilli@gmail.com" })).toBeVisible({ timeout: 500 });
-    }).toPass();
-  });
 
   test("pages carry a link preview, and the sitemap and robots exist", async ({ page, request }) => {
     const pages: [string, string][] = [["/pt-br/projects/keeptask/", "og-pt-br.png"], ["/en/", "og-en.png"]];
@@ -274,8 +309,8 @@ test.describe("header", () => {
   test("keyboard focus keeps a pill button round", async ({ page, isMobile }) => {
     test.skip(isMobile, "needs a keyboard");
     await page.goto("/pt-br/");
-    const target = page.getByRole("link", { name: "Ver os projetos" });
-    for (let i = 0; i < 20 && !(await target.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    const target = page.getByTestId("ask-toggle");
+    for (let i = 0; i < 40 && !(await target.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
     await expect(target).toBeFocused();
     const { radius, height } = await target.evaluate((el) => ({
       radius: parseFloat(getComputedStyle(el).borderTopLeftRadius),
@@ -289,6 +324,13 @@ test.describe("header", () => {
     await page.getByRole("link", { name: "PT", exact: true }).click();
     await expect(page).toHaveURL(/\/pt-br\/about\/$/);
     await expect(page.getByRole("heading", { level: 1, name: "Sobre" })).toBeVisible();
+  });
+
+  test("new visitors default to light theme when no preference is saved", async ({ page }) => {
+    await page.goto("/en/");
+    const html = page.locator("html");
+    await expect(html).toHaveAttribute("data-theme", "light");
+    expect(await page.evaluate(() => localStorage.getItem("cb-theme"))).toBeNull();
   });
 
   test("the theme switch flips the theme and survives a reload", async ({ page }) => {
@@ -319,6 +361,55 @@ test.describe("header", () => {
     await page.getByRole("button", { name: "Menu" }).click();
     await page.locator("#mobile-nav").getByRole("link", { name: "Experience" }).click();
     await expect(page).toHaveURL(/\/en\/experience\/$/);
+  });
+
+  test("the desktop nav indicator tracks the active link, hover, and focus", async ({ page, isMobile }) => {
+    test.skip(isMobile, "desktop nav indicator only");
+    await page.goto("/en/about/");
+    const nav = page.getByRole("navigation", { name: "Main" });
+    const indicator = nav.getByTestId("nav-indicator");
+    const aboutLink = nav.getByRole("link", { name: "About" });
+    const projectsLink = nav.getByRole("link", { name: "Projects" });
+    const experienceLink = nav.getByRole("link", { name: "Experience" });
+
+    await expect(indicator).toHaveCSS("opacity", "1");
+
+    const expectUnder = async (link: typeof aboutLink) => {
+      await expect(async () => {
+        const indBox = await indicator.boundingBox();
+        const linkBox = await link.boundingBox();
+        expect(indBox).not.toBeNull();
+        expect(linkBox).not.toBeNull();
+        expect(indBox!.width).toBeGreaterThan(0);
+        expect(indBox!.x).toBeGreaterThanOrEqual(linkBox!.x - 1);
+        expect(indBox!.x + indBox!.width).toBeLessThanOrEqual(linkBox!.x + linkBox!.width + 1);
+      }).toPass();
+    };
+
+    await expectUnder(aboutLink);
+
+    await projectsLink.hover();
+    await expectUnder(projectsLink);
+
+    await experienceLink.focus();
+    await expectUnder(experienceLink);
+  });
+
+  test("the audio toggle updates aria-pressed between false and true", async ({ page, isMobile }) => {
+    await page.goto("/en/");
+    if (isMobile) {
+      await page.getByRole("button", { name: "Menu" }).click();
+    }
+    const scope = isMobile ? page.locator("#mobile-nav") : page.locator("header > div");
+    const enableBtn = scope.getByRole("button", { name: "Enable audio" });
+    await expect(enableBtn).toBeVisible();
+    await expect(enableBtn).toHaveAttribute("aria-pressed", "false");
+    await enableBtn.click();
+
+    const disableBtn = scope.getByRole("button", { name: "Disable audio" });
+    await expect(disableBtn).toHaveAttribute("aria-pressed", "true");
+    await disableBtn.click();
+    await expect(enableBtn).toHaveAttribute("aria-pressed", "false");
   });
 });
 
@@ -578,9 +669,9 @@ test.describe("short résumé address", () => {
 
 test.describe("Ask about me & Connect MCP (home-only)", () => {
   test("renders the Ask section between the Hero and Featured work in PT-BR and EN", async ({ page }) => {
-    for (const [path, heading, shuffleLabel] of [
-      ["/pt-br/", "Pergunte sobre mim", "Trocar sugestões"],
-      ["/en/", "Ask about me", "Shuffle suggestions"],
+    for (const [path, heading, openCta, closeCta, shuffleLabel, aboutSnippet] of [
+      ["/pt-br/", "Converse com minha IA", "Iniciar conversa ↓", "Fechar conversa ↑", "Trocar sugestões", "Desenvolvedor Full Stack e Engenheiro DevOps"],
+      ["/en/", "Chat with my AI", "Start conversation ↓", "Close conversation ↑", "Shuffle suggestions", "Full Stack Developer and DevOps Engineer"],
     ] as const) {
       await page.goto(path);
       const hero = page.locator("main section").first();
@@ -588,6 +679,11 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
       const featured = page.locator("section[aria-labelledby=h-featured]");
 
       await expect(ask.getByRole("heading", { name: heading })).toBeVisible();
+      await expect(ask.getByText(aboutSnippet, { exact: false })).toBeVisible();
+      await expect(ask.getByRole("link", { name: "caiobarilli@gmail.com" })).toBeVisible();
+      await expect(ask.getByRole("link", { name: "GitHub ↗" })).toBeVisible();
+      await expect(ask.getByRole("link", { name: "LinkedIn ↗" })).toBeVisible();
+
       const [heroBox, askBox, featuredBox] = await Promise.all([
         hero.boundingBox(),
         ask.boundingBox(),
@@ -596,16 +692,32 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
       expect(heroBox!.y + heroBox!.height).toBeLessThanOrEqual(askBox!.y + 2);
       expect(askBox!.y + askBox!.height).toBeLessThanOrEqual(featuredBox!.y + 2);
 
+      const toggle = ask.getByTestId("ask-toggle");
+      const drawer = ask.getByTestId("ask-drawer");
+      await expect(toggle).toHaveText(openCta);
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(drawer).toHaveAttribute("aria-hidden", "true");
+
+      await toggle.click();
+      await expect(toggle).toHaveText(closeCta);
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect(drawer).toHaveAttribute("aria-hidden", "false");
+
       const group = ask.getByRole("group");
       const buttons = group.getByRole("button");
-      // 6 suggestion chips + 1 shuffle button = 7 buttons
       await expect(buttons).toHaveCount(7);
       await expect(group.getByRole("button", { name: shuffleLabel })).toBeVisible();
+
+      await toggle.click();
+      await expect(toggle).toHaveText(openCta);
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(drawer).toHaveAttribute("aria-hidden", "true");
     }
   });
 
   test("handles supported MCP answer, unsupported question, and error with retry", async ({ page }) => {
     await page.goto("/pt-br/");
+    await page.getByTestId("ask-toggle").click();
 
     // 1. Unsupported question does not hit the MCP and explains the deterministic scope
     const input = page.locator("#ask-input");
@@ -666,6 +778,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
   test("provider selector --via keeps Static MCP default, shows AI providers unavailable, and is keyboard accessible", async ({ page }) => {
     test.skip(askLlmEnabled, "Covered by the flag-ON E2E test when NEXT_PUBLIC_ASK_LLM_ENABLED is active.");
     await page.goto("/pt-br/");
+    await page.getByTestId("ask-toggle").click();
     const trigger = page.getByTestId("ask-via-trigger");
     await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Static MCP, --via=static");
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -712,7 +825,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
 
     // Clique fora fecha sem trocar a escolha
     await trigger.click();
-    await page.getByRole("heading", { name: "Pergunte sobre mim" }).click();
+    await page.getByRole("heading", { name: "Converse com minha IA" }).click();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Static MCP, --via=static");
   });
@@ -720,6 +833,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
   test("provider selector menu labels match the EN locale", async ({ page }) => {
     test.skip(askLlmEnabled, "Covered by the flag-ON E2E test when NEXT_PUBLIC_ASK_LLM_ENABLED is active.");
     await page.goto("/en/");
+    await page.getByTestId("ask-toggle").click();
     const trigger = page.getByTestId("ask-via-trigger");
     await expect(trigger).toHaveAttribute("aria-label", "Answer provider: Static MCP, --via=static");
     await trigger.click();
@@ -736,6 +850,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
   test("provider menu becomes a bottom sheet on mobile and static stays the default", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 720 });
     await page.goto("/pt-br/");
+    await page.getByTestId("ask-toggle").click();
     await page.getByTestId("ask-via-trigger").click();
     const menu = page.getByTestId("ask-provider-menu");
     await expect(menu).toBeVisible();
@@ -751,6 +866,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     test.skip(askLlmEnabled, "Covered by the flag-ON E2E test when NEXT_PUBLIC_ASK_LLM_ENABLED is active.");
     await page.addInitScript(() => window.localStorage.setItem("ask-provider", "groq"));
     await page.goto("/pt-br/");
+    await page.getByTestId("ask-toggle").click();
     const trigger = page.getByTestId("ask-via-trigger");
     await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Groq, --via=groq");
 
@@ -804,6 +920,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
   test("flag ON exposes all four selectable providers and calls production /ask endpoint (mocked)", async ({ page }) => {
     test.skip(!askLlmEnabled, "Runs when built with NEXT_PUBLIC_ASK_LLM_ENABLED=true.");
     await page.goto("/pt-br/");
+    await page.getByTestId("ask-toggle").click();
     const trigger = page.getByTestId("ask-via-trigger");
     await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Static MCP, --via=static");
 
@@ -851,6 +968,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     test.skip(!askLlmEnabled, "Runs when built with NEXT_PUBLIC_ASK_LLM_ENABLED=true.");
     await page.addInitScript(() => window.localStorage.setItem("ask-provider", "groq"));
     await page.goto("/pt-br/");
+    await page.getByTestId("ask-toggle").click();
     const trigger = page.getByTestId("ask-via-trigger");
     await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Groq, --via=groq");
 

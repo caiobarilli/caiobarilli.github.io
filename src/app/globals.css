@@ -9,38 +9,8 @@
   --lime-deep: oklch(0.45 0.13 140);
 }
 
-/* Design tokens from design/tokens.json (direction 1b "Console"). Dark is the default. */
+/* Design tokens from design/tokens.json (direction 1b "Console"). Light is the default. */
 :root,
-[data-theme="dark"] {
-  --bg: #0d0f0e;
-  --surface: #141715;
-  --chip: #232724;
-  --line: #232724;
-  --line-strong: #2c312d;
-  --ink: #e8ebe6;
-  --ink-2: #c9cec6;
-  --muted: #9aa198;
-  --faint: #858c83;
-  --stripe: #1b1f1c;
-  --accent: var(--lime);
-  --accent-text: var(--lime);
-  --accent-line: color-mix(in oklch, var(--lime) 35%, transparent);
-  --on-accent: #0d0f0e;
-  --btn-bg: var(--lime);
-  --btn-ink: #0d0f0e;
-  --focus: var(--lime);
-  --error: #ff8a6b;
-  --demo: #e0a11c;
-  --bg-blur: rgba(13, 15, 14, 0.85);
-  --scrim: rgba(5, 6, 6, 0.92);
-  /* The lightbox is dark in both themes, so these four are the same in [data-theme="light"]. */
-  --lightbox-ink: #e8ebe6;
-  --lightbox-muted: #9aa198;
-  --lightbox-line: #2c312d;
-  --lightbox-bg: #0d0f0e;
-  color-scheme: dark;
-}
-
 [data-theme="light"] {
   --bg: #f3f4f0;
   --surface: #ffffff;
@@ -63,11 +33,41 @@
   --demo: #8a5a00;
   --bg-blur: rgba(243, 244, 240, 0.85);
   --scrim: rgba(5, 6, 6, 0.92);
+  /* The lightbox is dark in both themes, so these four are the same in [data-theme="dark"]. */
   --lightbox-ink: #e8ebe6;
   --lightbox-muted: #9aa198;
   --lightbox-line: #2c312d;
   --lightbox-bg: #0d0f0e;
   color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #0d0f0e;
+  --surface: #141715;
+  --chip: #232724;
+  --line: #232724;
+  --line-strong: #2c312d;
+  --ink: #e8ebe6;
+  --ink-2: #c9cec6;
+  --muted: #9aa198;
+  --faint: #858c83;
+  --stripe: #1b1f1c;
+  --accent: var(--lime);
+  --accent-text: var(--lime);
+  --accent-line: color-mix(in oklch, var(--lime) 35%, transparent);
+  --on-accent: #0d0f0e;
+  --btn-bg: var(--lime);
+  --btn-ink: #0d0f0e;
+  --focus: var(--lime);
+  --error: #ff8a6b;
+  --demo: #e0a11c;
+  --bg-blur: rgba(13, 15, 14, 0.85);
+  --scrim: rgba(5, 6, 6, 0.92);
+  --lightbox-ink: #e8ebe6;
+  --lightbox-muted: #9aa198;
+  --lightbox-line: #2c312d;
+  --lightbox-bg: #0d0f0e;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -117,6 +117,129 @@
   ::selection {
     background: var(--accent);
     color: var(--on-accent);
+  }
+}
+
+@layer components {
+  .nav-indicator {
+    opacity: 0;
+    will-change: transform, width;
+  }
+
+  .nav-indicator.is-ready {
+    opacity: 1;
+  }
+
+  .nav-indicator.is-animated {
+    transition:
+      transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+      width 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.18s ease;
+  }
+
+  .garden-scene {
+    aspect-ratio: 1.3;
+  }
+
+  @media (min-width: 480px) {
+    .garden-scene {
+      aspect-ratio: 1.55;
+    }
+  }
+
+  @media (min-width: 760px) {
+    .garden-scene {
+      aspect-ratio: 1.85;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .garden-scene {
+      aspect-ratio: 2.177;
+    }
+  }
+
+  .garden-marker::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 200%;
+    height: 200%;
+    transform: translate(-50%, -50%) scale(0.4);
+    border: 1.5px solid color-mix(in oklch, var(--accent) 90%, transparent);
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .plant:hover .garden-marker::after,
+  .plant.active .garden-marker::after {
+    animation: garden-ping 1.6s ease-out infinite;
+  }
+
+  .ask-drawer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 0fr;
+    opacity: 0;
+    margin-top: 0;
+    transition:
+      grid-template-rows 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.24s ease,
+      margin-top 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .ask-drawer.is-open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    margin-top: 28px;
+  }
+
+  .ask-drawer-inner {
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  .ask-drawer.is-open.is-settled .ask-drawer-inner {
+    overflow: visible;
+  }
+
+  .garden-balloon-body {
+    scroll-behavior: smooth;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--ink) 22%, transparent) transparent;
+  }
+
+  .garden-balloon-body::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .garden-balloon-body::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .garden-balloon-body::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--ink) 22%, transparent);
+    border-radius: 9999px;
+  }
+
+  .garden-balloon-body::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklch, var(--ink) 36%, transparent);
+  }
+}
+
+@keyframes garden-ping {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0.8;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(1.15);
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
   }
 }
 

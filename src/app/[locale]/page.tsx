@@ -1,11 +1,10 @@
-import Image from "next/image";
 import Link from "next/link";
 import { AskSection } from "@/components/AskSection";
 import { ConnectMcpFab } from "@/components/ConnectMcpFab";
-import { EmailButton } from "@/components/EmailButton";
+import { GardenHero, type GardenPlantMeta } from "@/components/GardenHero";
 import { Shot } from "@/components/Shot";
 import { shotSrc } from "@/content/images";
-import { caseStudyLabel, getContent, isLocale, localize, mainProjects, otherProjects, str } from "@/content";
+import { caseStudyLabel, contentKey, getContent, isLocale, localize, mainProjects, otherProjects, str } from "@/content";
 import type { Locale, Project } from "@/content/types";
 import { notFound } from "next/navigation";
 
@@ -19,7 +18,18 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const s = (key: string) => str(locale, key);
-  const { stack, articles, contacts, askQuestions } = getContent();
+  const { stack, articles, contacts, askQuestions, gardenPlants } = getContent();
+  const plantsMap: Record<string, GardenPlantMeta> = Object.fromEntries(
+    gardenPlants.map((p) => [
+      p.id,
+      {
+        id: p.id,
+        name: localize(p.name, locale),
+        subtitle: localize(p.subtitle, locale),
+        paragraphs: p.paragraphs[contentKey(locale)],
+      },
+    ]),
+  );
   const localizedQuestions = askQuestions.map((q) => localize(q.text, locale));
   const email = contacts.find((c) => c.url.startsWith("mailto:"));
   const medium = contacts.find((c) => c.label === "Medium" && !c.pending);
@@ -30,50 +40,31 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   return (
     <>
       <div className="mx-auto max-w-[1200px] px-[clamp(20px,4vw,48px)]">
-        <section className="pt-[clamp(64px,11vw,120px)] pb-[clamp(56px,8vw,96px)]">
-          <div className="mb-7 flex items-center gap-3.5 font-mono text-[clamp(13px,1.4vw,15px)] text-muted">
-            <Image
-              src="/images/caio-96.webp"
-              alt={s("photoAlt")}
-              width={44}
-              height={44}
-              loading="eager"
-              className="size-11 flex-none rounded-full border border-line-strong object-cover"
-            />
-            <span>
-              <span className="text-accent-text">caio@wsl</span>:~$ whoami
-            </span>
-          </div>
-          <h1 className="text-[clamp(56px,10.5vw,128px)] leading-[0.92] font-bold tracking-[-0.045em]">Caio Barilli</h1>
-          <p className="mt-5 text-[clamp(22px,3.4vw,40px)] leading-[1.15] font-medium tracking-[-0.02em] text-balance text-muted">
-            {s("role")}
-          </p>
-          <div className="mt-[clamp(32px,5vw,56px)] flex flex-wrap items-end justify-between gap-8">
-            <p className="max-w-[600px] text-[clamp(17px,1.7vw,20px)] leading-[1.55] text-pretty text-ink-2">{s("heroLine")}</p>
-            <div className="flex flex-wrap gap-2.5">
-              <Link href={`/${locale}/projects/`} className="flex min-h-12 items-center rounded-full bg-btn px-[22px] text-[15px] font-semibold text-btn-ink">
-                {s("seeWork")}
-              </Link>
-              {email && !email.pending && (
-                <EmailButton address={email.handle} label={email.label} copiedLabel={s("emailCopied")} className="min-h-12 items-center rounded-full border border-line-strong px-[22px] text-[15px] font-medium hover:border-ink" />
-              )}
-              <a href={LINKEDIN} className="flex min-h-12 items-center rounded-full border border-line-strong px-[22px] text-[15px] font-medium hover:border-ink">
-                LinkedIn ↗
-              </a>
-              <a href={GITHUB} className="flex min-h-12 items-center rounded-full border border-line-strong px-[22px] text-[15px] font-medium hover:border-ink">
-                GitHub ↗
-              </a>
-            </div>
-          </div>
-        </section>
+        <GardenHero
+          title={s("gardenHeroTitle")}
+          text={s("gardenHeroText")}
+          ariaLabel={s("gardenAriaLabel")}
+          closeBalloonLabel={s("gardenCloseBalloon")}
+          plants={plantsMap}
+        />
 
         <AskSection
           locale={locale}
           questions={localizedQuestions}
+          contact={{
+            email: email ? { handle: email.handle, url: email.url } : undefined,
+            github: GITHUB,
+            linkedin: LINKEDIN,
+          }}
           labels={{
             eyebrowCmd: s("askEyebrowCmd"),
-            title: s("askTitle"),
-            sub: s("askSub"),
+            title: s("askIntroTitle"),
+            sub: s("askIntroDesc"),
+            openCta: s("askOpenCta"),
+            closeCta: s("askCloseCta"),
+            photoAlt: s("photoAlt"),
+            aboutText: s("askAboutText"),
+            contactLabel: s("askContactLabel"),
             placeholder: s("askPlaceholder"),
             button: s("askButton"),
             srHint: s("askSrHint"),

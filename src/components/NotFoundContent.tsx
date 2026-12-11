@@ -10,7 +10,7 @@ export type NotFoundCopy = {
   home: string;
   projects: string;
   nav: NavItem[];
-  labels: { theme: string; menu: string; lang: string };
+  labels: { theme: string; menu: string; lang: string; audioEnable: string; audioDisable: string };
 };
 
 type Props = { en: NotFoundCopy; pt: NotFoundCopy };

@@ -88,6 +88,14 @@ export type Step = { n: string; title: string; body: string };
 
 export type AskQuestion = { id: string; text: Localized };
 
+export type GardenPlantContent = {
+  id: string;
+  n: string;
+  name: Localized;
+  subtitle: Localized;
+  paragraphs: { en: string[]; pt: string[] };
+};
+
 /** UI strings; every locale must have the same keys (checked in tests). */
 export type UiStrings = Record<string, string | Record<string, string> | Step[]>;
 
@@ -103,4 +111,5 @@ export type SiteContent = {
   education: Education[];
   courses: Course[];
   askQuestions: AskQuestion[];
+  gardenPlants: GardenPlantContent[];
 };

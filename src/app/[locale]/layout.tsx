@@ -67,7 +67,13 @@ export default async function LocaleLayout({
         <Header
           locale={locale}
           nav={nav}
-          labels={{ theme: str(locale, "theme"), menu: str(locale, "menu"), lang: str(locale, "lang") }}
+          labels={{
+            theme: str(locale, "theme"),
+            menu: str(locale, "menu"),
+            lang: str(locale, "lang"),
+            audioEnable: str(locale, "audioEnable"),
+            audioDisable: str(locale, "audioDisable"),
+          }}
         />
         <main id="main" tabIndex={-1} className="outline-none">
           {children}
