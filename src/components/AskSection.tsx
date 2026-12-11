@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Locale } from "@/content/types";
 import { callMcpTool } from "@/lib/mcp/client";
@@ -14,6 +15,11 @@ export type AskLabels = {
   eyebrowCmd: string;
   title: string;
   sub: string;
+  openCta: string;
+  closeCta: string;
+  photoAlt: string;
+  aboutText: string;
+  contactLabel: string;
   subAi: string;
   subAiDeepseek: string;
   placeholder: string;
@@ -53,10 +59,17 @@ export type AskLabels = {
   fallbackReasonUnavailable: string;
 };
 
+type AskContact = {
+  email?: { handle: string; url: string };
+  github: string;
+  linkedin: string;
+};
+
 type Props = {
   locale: Locale;
   questions: string[];
   labels: AskLabels;
+  contact: AskContact;
 };
 
 type AskFallback = { from: AskProviderId; reason: AskFallbackReason };
@@ -188,16 +201,19 @@ function ChevronIcon({ open }: { open: boolean }): ReactNode {
   );
 }
 
-export function AskSection({ locale, questions, labels }: Props) {
+export function AskSection({ locale, questions, labels, contact }: Props) {
   const [query, setQuery] = useState("");
-  // Deterministic initial slice for SSR hydration parity; shuffled client-side after mount.
   const [suggestions, setSuggestions] = useState<string[]>(() => questions.slice(0, SUGGESTION_COUNT));
   const [state, setState] = useState<AskState>({ status: "idle" });
   const [via, setVia] = useState<AskProviderId>(ASK_DEFAULT_PROVIDER);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerSettled, setDrawerSettled] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const viaRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const settleTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
@@ -223,6 +239,9 @@ export function AskSection({ locale, questions, labels }: Props) {
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      if (settleTimerRef.current !== null) {
+        window.clearTimeout(settleTimerRef.current);
+      }
       notifyTyping(false);
     };
   }, []);
@@ -411,6 +430,36 @@ export function AskSection({ locale, questions, labels }: Props) {
     setSuggestions((prev) => pickRandomSuggestions(questions, SUGGESTION_COUNT, prev));
   }
 
+  function handleToggleDrawer() {
+    if (settleTimerRef.current !== null) {
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+    setDrawerOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (reducedMotion) {
+          setDrawerSettled(true);
+        } else {
+          settleTimerRef.current = window.setTimeout(() => {
+            setDrawerSettled(true);
+          }, 340);
+        }
+      } else {
+        setDrawerSettled(false);
+        setMenuOpen(false);
+        notifyTyping(false);
+      }
+      return next;
+    });
+  }
+
+  function handleDrawerTransitionEnd(event: React.TransitionEvent<HTMLDivElement>) {
+    if (event.target !== panelRef.current || event.propertyName !== "grid-template-rows") return;
+    if (drawerOpen) setDrawerSettled(true);
+  }
+
   const isLoading = state.status === "loading";
   const selectedProvider = getAskProvider(via) ?? getAskProvider(ASK_DEFAULT_PROVIDER)!;
   const activeSub =
@@ -432,20 +481,102 @@ export function AskSection({ locale, questions, labels }: Props) {
     <section
       id="ask"
       aria-labelledby="h-ask"
-      className="border-y border-line py-[clamp(52px,7.5vw,88px)]"
+      className="pt-[clamp(28px,4.5vh,52px)] pb-[clamp(32px,5vh,56px)]"
     >
-      <p className="font-mono text-sm text-accent-text" aria-hidden="true">
-        caio@mcp:~$ <span className="text-ink-2">{labels.eyebrowCmd}</span>
-      </p>
-      <h2
-        id="h-ask"
-        className="mt-2.5 mb-3.5 text-[clamp(30px,4.2vw,46px)] leading-[1.08] font-bold tracking-[-0.03em]"
-      >
-        {labels.title}
-      </h2>
-      <p className="max-w-[58ch] text-[16.5px] leading-[1.55] text-pretty text-muted">{activeSub}</p>
+      <div className="grid grid-cols-1 items-stretch gap-[28px] min-[981px]:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] min-[981px]:gap-[clamp(28px,4vw,56px)]">
+        <div className="flex min-w-0 flex-col justify-between gap-[18px]">
+          <div className="min-w-0">
+            <div className="flex items-center gap-3">
+              <Image
+                src="/images/caio-96.webp"
+                alt={labels.photoAlt}
+                width={44}
+                height={44}
+                decoding="async"
+                className="block h-11 w-11 flex-none rounded-full border border-line-strong object-cover"
+              />
+              <p className="m-0 font-mono text-[13.5px] leading-[1.35]" aria-hidden="true">
+                <span className="text-accent-text">caio@mcp:~$</span>{" "}
+                <span className="text-ink-2">{labels.eyebrowCmd}</span>
+              </p>
+            </div>
+            <h2
+              id="h-ask"
+              className="mt-3 mb-0 text-[clamp(22px,2.5vw,30px)] leading-[1.15] font-bold tracking-[-0.025em] text-ink"
+            >
+              {labels.title}
+            </h2>
+            <p className="mt-2.5 mb-0 w-[90%] text-[13.5px] leading-[1.58] text-pretty text-muted">
+              {activeSub}
+            </p>
+          </div>
+          <div className="flex items-center">
+            <button
+              type="button"
+              id="ask-toggle"
+              data-testid="ask-toggle"
+              aria-expanded={drawerOpen}
+              aria-controls="ask-panel"
+              onClick={handleToggleDrawer}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-accent px-[18px] py-2 text-[13.5px] font-semibold whitespace-nowrap text-on-accent transition-opacity hover:opacity-88"
+            >
+              {drawerOpen ? labels.closeCta : labels.openCta}
+            </button>
+          </div>
+        </div>
 
-      <form onSubmit={handleSubmit} className="mt-7 mb-3.5 flex max-w-[46rem] flex-col items-stretch gap-2.5 sm:flex-row">
+        <div className="flex items-stretch justify-start min-[981px]:justify-end">
+          <div className="flex w-full flex-col justify-center border-l-2 border-ink pl-[22px] min-[981px]:h-full min-[981px]:max-w-[440px]">
+            <p className="m-0 text-[13.5px] leading-[1.6] text-muted">{labels.aboutText}</p>
+            <p className="mt-[22px] mb-0 font-mono text-[11.5px] text-muted">
+              <span>[</span>{" "}
+              <span>{labels.contactLabel}</span>{" "}
+              {contact.email && (
+                <>
+                  <a
+                    href={contact.email.url}
+                    className="text-ink no-underline hover:underline hover:decoration-accent hover:decoration-2"
+                  >
+                    {contact.email.handle}
+                  </a>
+                  <span className="mx-1.5">·</span>
+                </>
+              )}
+              <a
+                href={contact.github}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-ink no-underline hover:underline hover:decoration-accent hover:decoration-2"
+              >
+                GitHub ↗
+              </a>
+              <span className="mx-1.5">·</span>
+              <a
+                href={contact.linkedin}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-ink no-underline hover:underline hover:decoration-accent hover:decoration-2"
+              >
+                LinkedIn ↗
+              </a>{" "}
+              <span>]</span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div
+        ref={panelRef}
+        id="ask-panel"
+        data-testid="ask-drawer"
+        aria-hidden={!drawerOpen}
+        inert={drawerOpen ? undefined : true}
+        onTransitionEnd={handleDrawerTransitionEnd}
+        className={`ask-drawer${drawerOpen ? " is-open" : ""}${drawerOpen && drawerSettled ? " is-settled" : ""}`}
+      >
+        <div className="ask-drawer-inner">
+          <div>
+            <form onSubmit={handleSubmit} className="mt-0 mb-3.5 flex max-w-[46rem] flex-col items-stretch gap-2.5 sm:flex-row">
         <div className="relative flex min-h-[52px] flex-1 items-center gap-2.5 rounded-full border border-line-strong bg-surface pr-2 pl-4 transition-colors focus-within:border-accent-line sm:pl-5">
           <label htmlFor="ask-input" className="flex-none font-mono text-sm whitespace-nowrap text-accent-text select-none">
             caio@wsl:~$
@@ -732,6 +863,9 @@ export function AskSection({ locale, questions, labels }: Props) {
         <div className="bg-surface px-4.5 py-4">
           <h3 className="mb-2 font-mono text-[13px] font-semibold text-ink">{labels.card2Question}</h3>
           <p className="text-[13.5px] leading-[1.55] text-muted">{labels.card2Answer}</p>
+        </div>
+      </div>
+          </div>
         </div>
       </div>
     </section>

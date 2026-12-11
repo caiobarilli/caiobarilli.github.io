@@ -51,10 +51,20 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
         <AskSection
           locale={locale}
           questions={localizedQuestions}
+          contact={{
+            email: email ? { handle: email.handle, url: email.url } : undefined,
+            github: GITHUB,
+            linkedin: LINKEDIN,
+          }}
           labels={{
             eyebrowCmd: s("askEyebrowCmd"),
-            title: s("askTitle"),
-            sub: s("askSub"),
+            title: s("askIntroTitle"),
+            sub: s("askIntroDesc"),
+            openCta: s("askOpenCta"),
+            closeCta: s("askCloseCta"),
+            photoAlt: s("photoAlt"),
+            aboutText: s("askAboutText"),
+            contactLabel: s("askContactLabel"),
             placeholder: s("askPlaceholder"),
             button: s("askButton"),
             srHint: s("askSrHint"),

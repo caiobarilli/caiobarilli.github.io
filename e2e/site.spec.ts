@@ -303,7 +303,7 @@ test.describe("header", () => {
   test("keyboard focus keeps a pill button round", async ({ page, isMobile }) => {
     test.skip(isMobile, "needs a keyboard");
     await page.goto("/pt-br/");
-    const target = page.locator("section#ask").getByRole("button", { name: "Perguntar" });
+    const target = page.getByTestId("ask-toggle");
     for (let i = 0; i < 40 && !(await target.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
     await expect(target).toBeFocused();
     const { radius, height } = await target.evaluate((el) => ({
@@ -656,9 +656,9 @@ test.describe("short résumé address", () => {
 
 test.describe("Ask about me & Connect MCP (home-only)", () => {
   test("renders the Ask section between the Hero and Featured work in PT-BR and EN", async ({ page }) => {
-    for (const [path, heading, shuffleLabel] of [
-      ["/pt-br/", "Pergunte sobre mim", "Trocar sugestões"],
-      ["/en/", "Ask about me", "Shuffle suggestions"],
+    for (const [path, heading, openCta, closeCta, shuffleLabel, aboutSnippet] of [
+      ["/pt-br/", "Converse com minha IA", "Iniciar conversa ↓", "Fechar conversa ↑", "Trocar sugestões", "Desenvolvedor Full Stack e Engenheiro DevOps"],
+      ["/en/", "Chat with my AI", "Start conversation ↓", "Close conversation ↑", "Shuffle suggestions", "Full Stack Developer and DevOps Engineer"],
     ] as const) {
       await page.goto(path);
       const hero = page.locator("main section").first();
@@ -666,6 +666,11 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
       const featured = page.locator("section[aria-labelledby=h-featured]");
 
       await expect(ask.getByRole("heading", { name: heading })).toBeVisible();
+      await expect(ask.getByText(aboutSnippet, { exact: false })).toBeVisible();
+      await expect(ask.getByRole("link", { name: "caiobarilli@gmail.com" })).toBeVisible();
+      await expect(ask.getByRole("link", { name: "GitHub ↗" })).toBeVisible();
+      await expect(ask.getByRole("link", { name: "LinkedIn ↗" })).toBeVisible();
+
       const [heroBox, askBox, featuredBox] = await Promise.all([
         hero.boundingBox(),
         ask.boundingBox(),
@@ -674,16 +679,32 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
       expect(heroBox!.y + heroBox!.height).toBeLessThanOrEqual(askBox!.y + 2);
       expect(askBox!.y + askBox!.height).toBeLessThanOrEqual(featuredBox!.y + 2);
 
+      const toggle = ask.getByTestId("ask-toggle");
+      const drawer = ask.getByTestId("ask-drawer");
+      await expect(toggle).toHaveText(openCta);
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(drawer).toHaveAttribute("aria-hidden", "true");
+
+      await toggle.click();
+      await expect(toggle).toHaveText(closeCta);
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect(drawer).toHaveAttribute("aria-hidden", "false");
+
       const group = ask.getByRole("group");
       const buttons = group.getByRole("button");
-      // 6 suggestion chips + 1 shuffle button = 7 buttons
       await expect(buttons).toHaveCount(7);
       await expect(group.getByRole("button", { name: shuffleLabel })).toBeVisible();
+
+      await toggle.click();
+      await expect(toggle).toHaveText(openCta);
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(drawer).toHaveAttribute("aria-hidden", "true");
     }
   });
 
   test("handles supported MCP answer, unsupported question, and error with retry", async ({ page }) => {
     await page.goto("/pt-br/");
+    await page.getByTestId("ask-toggle").click();
 
     // 1. Unsupported question does not hit the MCP and explains the deterministic scope
     const input = page.locator("#ask-input");
@@ -744,6 +765,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
   test("provider selector --via keeps Static MCP default, shows AI providers unavailable, and is keyboard accessible", async ({ page }) => {
     test.skip(askLlmEnabled, "Covered by the flag-ON E2E test when NEXT_PUBLIC_ASK_LLM_ENABLED is active.");
     await page.goto("/pt-br/");
+    await page.getByTestId("ask-toggle").click();
     const trigger = page.getByTestId("ask-via-trigger");
     await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Static MCP, --via=static");
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -790,7 +812,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
 
     // Clique fora fecha sem trocar a escolha
     await trigger.click();
-    await page.getByRole("heading", { name: "Pergunte sobre mim" }).click();
+    await page.getByRole("heading", { name: "Converse com minha IA" }).click();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Static MCP, --via=static");
   });
@@ -798,6 +820,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
   test("provider selector menu labels match the EN locale", async ({ page }) => {
     test.skip(askLlmEnabled, "Covered by the flag-ON E2E test when NEXT_PUBLIC_ASK_LLM_ENABLED is active.");
     await page.goto("/en/");
+    await page.getByTestId("ask-toggle").click();
     const trigger = page.getByTestId("ask-via-trigger");
     await expect(trigger).toHaveAttribute("aria-label", "Answer provider: Static MCP, --via=static");
     await trigger.click();
@@ -814,6 +837,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
   test("provider menu becomes a bottom sheet on mobile and static stays the default", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 720 });
     await page.goto("/pt-br/");
+    await page.getByTestId("ask-toggle").click();
     await page.getByTestId("ask-via-trigger").click();
     const menu = page.getByTestId("ask-provider-menu");
     await expect(menu).toBeVisible();
@@ -829,6 +853,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     test.skip(askLlmEnabled, "Covered by the flag-ON E2E test when NEXT_PUBLIC_ASK_LLM_ENABLED is active.");
     await page.addInitScript(() => window.localStorage.setItem("ask-provider", "groq"));
     await page.goto("/pt-br/");
+    await page.getByTestId("ask-toggle").click();
     const trigger = page.getByTestId("ask-via-trigger");
     await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Groq, --via=groq");
 
@@ -882,6 +907,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
   test("flag ON exposes all four selectable providers and calls production /ask endpoint (mocked)", async ({ page }) => {
     test.skip(!askLlmEnabled, "Runs when built with NEXT_PUBLIC_ASK_LLM_ENABLED=true.");
     await page.goto("/pt-br/");
+    await page.getByTestId("ask-toggle").click();
     const trigger = page.getByTestId("ask-via-trigger");
     await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Static MCP, --via=static");
 
@@ -929,6 +955,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     test.skip(!askLlmEnabled, "Runs when built with NEXT_PUBLIC_ASK_LLM_ENABLED=true.");
     await page.addInitScript(() => window.localStorage.setItem("ask-provider", "groq"));
     await page.goto("/pt-br/");
+    await page.getByTestId("ask-toggle").click();
     const trigger = page.getByTestId("ask-via-trigger");
     await expect(trigger).toHaveAttribute("aria-label", "Provedor de resposta: Groq, --via=groq");
 
