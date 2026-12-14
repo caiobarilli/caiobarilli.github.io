@@ -15,7 +15,6 @@ export type ConnectMcpLabels = {
   copied: string;
   docs: string;
   toConfirm: string;
-  validated: string;
   foot: string;
   footDetail: string;
   gptSub: string;
@@ -35,8 +34,6 @@ type ProviderConfig = {
   reqsBody: { pt: string; en: string };
   unconfirmedLabel?: { pt: string; en: string };
   unconfirmedNote?: { pt: string; en: string };
-  confirmedLabel?: { pt: string; en: string };
-  confirmedNote?: { pt: string; en: string };
 };
 
 const PROVIDERS: ProviderConfig[] = [
@@ -133,11 +130,6 @@ const PROVIDERS: ProviderConfig[] = [
     reqsBody: {
       pt: "Gemini Web (app web) e Gemini CLI (gratuito).",
       en: "Gemini Web (web app) and Gemini CLI (free).",
-    },
-    confirmedLabel: { pt: "Conexão validada:", en: "Connection validated:" },
-    confirmedNote: {
-      pt: "conectado e validado no Gemini Web (app web): o servidor conecta e responde corretamente aos dados do portfólio. Requisitos podem variar por plano, conta ou região — confirme na documentação oficial.",
-      en: "connected and validated in the Gemini web app: the server connects and answers the portfolio data correctly. Requirements may vary by plan, account or region — confirm in the official docs.",
     },
   },
 ];
@@ -341,14 +333,7 @@ export function ConnectMcpFab({ locale, labels }: Props) {
                       <span className="block truncate text-xs text-faint">
                         {prov.id === "chatgpt" && labels.gptSub}
                         {prov.id === "claude" && labels.claudeSub}
-                        {prov.id === "gemini" && (
-                          <>
-                            {labels.geminiSubPrefix}{" "}
-                            <span className="inline-block rounded-md border border-demo px-1.5 py-px text-[10.5px] font-semibold tracking-wider text-demo">
-                              {labels.validated}
-                            </span>
-                          </>
-                        )}
+                        {prov.id === "gemini" && labels.geminiSubPrefix}
                       </span>
                     </span>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none text-faint">
@@ -445,16 +430,6 @@ export function ConnectMcpFab({ locale, labels }: Props) {
                       {labels.toConfirm}
                     </span>
                     {selected.unconfirmedNote ? ` — ${selected.unconfirmedNote[lang]}` : "."}
-                  </>
-                )}
-                {selected.confirmedLabel && (
-                  <>
-                    {" "}
-                    <b className="font-semibold text-ink-2">{selected.confirmedLabel[lang]}</b>{" "}
-                    <span className="inline-block rounded-md border border-demo px-1.5 py-px text-[10.5px] font-semibold tracking-wider whitespace-nowrap text-demo">
-                      {labels.validated}
-                    </span>
-                    {selected.confirmedNote ? ` — ${selected.confirmedNote[lang]}` : "."}
                   </>
                 )}
               </p>
