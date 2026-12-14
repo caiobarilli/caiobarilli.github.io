@@ -70,10 +70,11 @@ describe("root redirect page", () => {
   });
 });
 
-describe("Connect MCP Gemini validated status", () => {
-  it("carries a validated badge label next to the unconfirmed one in PT and EN", () => {
+describe("Connect MCP Gemini labels", () => {
+  it("omits the deprecated validated badge label in PT and EN while preserving Gemini subtitle", () => {
     for (const locale of ["pt", "en"] as const) {
-      expect(content.ui[locale].mcpValidated).toBe(locale === "pt" ? "VALIDADO" : "VALIDATED");
+      expect("mcpValidated" in content.ui[locale]).toBe(false);
+      expect(content.ui[locale].mcpGeminiSubPrefix).not.toMatch(/:\s*$/);
       expect(content.ui[locale].mcpToConfirm).toBeTruthy();
     }
   });

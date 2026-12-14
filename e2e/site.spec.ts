@@ -1112,7 +1112,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
     }
   });
 
-  test("Connect MCP Gemini panel shows the validated connection in PT-BR and EN", async ({ page }) => {
+  test("Connect MCP Gemini panel shows connection instructions without the validated badge in PT-BR and EN", async ({ page }) => {
     const cases = [
       {
         path: "/pt-br/",
@@ -1120,15 +1120,19 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
         dialogName: "Conectar o MCP a agentes de IA",
         docsName: "Documentação oficial",
         docsUrl: "https://google-gemini.github.io/gemini-cli/docs/tools/mcp-server.html",
-        badge: "VALIDADO",
+        forbiddenBadge: "VALIDADO",
         expectedSnippets: [
           "No Gemini Web, abra Mais → Personalizar → Conectores.",
           "Clique em + Personalizado.",
+          "Gemini Web (app web) e Gemini CLI (gratuito).",
+        ],
+        forbiddenSnippets: [
+          "VALIDADO",
           "Conexão validada:",
           "conectado e validado no Gemini Web (app web)",
-          "podem variar por plano, conta ou região",
+          "A CONFIRMAR",
+          "não foram verificadas",
         ],
-        forbiddenSnippets: ["A CONFIRMAR", "não foram verificadas"],
       },
       {
         path: "/en/",
@@ -1136,15 +1140,19 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
         dialogName: "Connect the MCP to AI agents",
         docsName: "Official docs",
         docsUrl: "https://google-gemini.github.io/gemini-cli/docs/tools/mcp-server.html",
-        badge: "VALIDATED",
+        forbiddenBadge: "VALIDATED",
         expectedSnippets: [
           "In Gemini Web, open More → Personalize → Connectors.",
           "Click + Custom.",
+          "Gemini Web (web app) and Gemini CLI (free).",
+        ],
+        forbiddenSnippets: [
+          "VALIDATED",
           "Connection validated:",
           "connected and validated in the Gemini web app",
-          "may vary by plan, account or region",
+          "TO CONFIRM",
+          "were not verified",
         ],
-        forbiddenSnippets: ["TO CONFIRM", "were not verified"],
       },
     ];
 
@@ -1155,7 +1163,7 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
       await expect(dialog).toBeVisible();
 
       const geminiBtn = dialog.getByRole("button", { name: /Gemini/ });
-      await expect(geminiBtn).toContainText(c.badge);
+      await expect(geminiBtn).not.toContainText(c.forbiddenBadge);
       await geminiBtn.click();
 
       await expect(dialog.locator("ol > li")).toHaveCount(5);
