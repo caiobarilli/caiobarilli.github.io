@@ -333,22 +333,20 @@ test.describe("header", () => {
     expect(await page.evaluate(() => localStorage.getItem("cb-theme"))).toBeNull();
   });
 
-  test("the theme switch flips the theme and survives a reload", async ({ page }) => {
+  test("light mode stays active even when dark theme is stored or preferred by the OS", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.addInitScript(() => localStorage.setItem("cb-theme", "dark"));
     await page.goto("/en/");
     const html = page.locator("html");
-    const before = await html.getAttribute("data-theme");
-    await page.getByRole("button", { name: "Switch theme" }).click();
-    const after = before === "light" ? "dark" : "light";
-    await expect(html).toHaveAttribute("data-theme", after);
+    await expect(html).toHaveAttribute("data-theme", "light");
     await page.reload();
-    await expect(html).toHaveAttribute("data-theme", after);
+    await expect(html).toHaveAttribute("data-theme", "light");
   });
 
-  test("the chosen theme survives a language switch", async ({ page }) => {
+  test("light mode stays active across language switches (PT-BR and EN)", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("cb-theme", "dark"));
     await page.goto("/pt-br/projects/");
     const html = page.locator("html");
-    await page.evaluate(() => localStorage.setItem("cb-theme", "light"));
-    await page.reload();
     await expect(html).toHaveAttribute("data-theme", "light");
     await page.getByRole("link", { name: "EN", exact: true }).click();
     await expect(page).toHaveURL(/\/en\/projects\/$/);
@@ -395,21 +393,22 @@ test.describe("header", () => {
     await expectUnder(experienceLink);
   });
 
-  test("the audio toggle updates aria-pressed between false and true", async ({ page, isMobile }) => {
-    await page.goto("/en/");
-    if (isMobile) {
-      await page.getByRole("button", { name: "Menu" }).click();
+  test("theme and audio toggles are hidden while the PT/EN language switcher remains visible", async ({ page, isMobile }) => {
+    for (const localeCase of [
+      { path: "/en/", themeLabel: "Switch theme", audioLabel: "Enable audio", menuLabel: "Menu" },
+      { path: "/pt-br/", themeLabel: "Trocar tema", audioLabel: "Ativar áudio", menuLabel: "Menu" },
+    ]) {
+      await page.goto(localeCase.path);
+      await expect(page.getByRole("button", { name: localeCase.themeLabel })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: localeCase.audioLabel })).toHaveCount(0);
+      await expect(page.locator("header").getByText("EN", { exact: true })).toBeVisible();
+      await expect(page.locator("header").getByText("PT", { exact: true })).toBeVisible();
+      if (isMobile) {
+        await page.getByRole("button", { name: localeCase.menuLabel }).click();
+        await expect(page.locator("#mobile-nav").getByRole("button", { name: localeCase.themeLabel })).toHaveCount(0);
+        await expect(page.locator("#mobile-nav").getByRole("button", { name: localeCase.audioLabel })).toHaveCount(0);
+      }
     }
-    const scope = isMobile ? page.locator("#mobile-nav") : page.locator("header > div");
-    const enableBtn = scope.getByRole("button", { name: "Enable audio" });
-    await expect(enableBtn).toBeVisible();
-    await expect(enableBtn).toHaveAttribute("aria-pressed", "false");
-    await enableBtn.click();
-
-    const disableBtn = scope.getByRole("button", { name: "Disable audio" });
-    await expect(disableBtn).toHaveAttribute("aria-pressed", "true");
-    await disableBtn.click();
-    await expect(enableBtn).toHaveAttribute("aria-pressed", "false");
   });
 });
 
@@ -428,35 +427,18 @@ test.describe("narrow header", () => {
     expect(scroll).toBeLessThanOrEqual(width);
   });
 
-  for (const width of [320, 360]) {
-    test(`at ${width}px the theme button lives in the open menu and switches the theme`, async ({ page, isMobile }) => {
+  for (const width of [320, 360, 375]) {
+    test(`at ${width}px theme and audio buttons stay hidden in header and mobile menu`, async ({ page, isMobile }) => {
       test.skip(!isMobile, "phone layout");
       await page.setViewportSize({ width, height: 700 });
       await page.goto("/en/");
       await expect(page.locator("header > div").getByRole("button", { name: "Switch theme" })).toHaveCount(0);
+      await expect(page.locator("header > div").getByRole("button", { name: "Enable audio" })).toHaveCount(0);
       await page.getByRole("button", { name: "Menu" }).click();
-      const button = page.locator("#mobile-nav").getByRole("button", { name: "Switch theme" });
-      await expect(button).toBeVisible();
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      const html = page.locator("html");
-      const before = await html.getAttribute("data-theme");
-      const after = before === "light" ? "dark" : "light";
-      await expect(async () => {
-        await button.click();
-        await expect(html).toHaveAttribute("data-theme", after, { timeout: 500 });
-      }).toPass();
-      expect(await page.evaluate(() => localStorage.getItem("cb-theme"))).toBe(after);
+      await expect(page.locator("#mobile-nav").getByRole("button", { name: "Switch theme" })).toHaveCount(0);
+      await expect(page.locator("#mobile-nav").getByRole("button", { name: "Enable audio" })).toHaveCount(0);
     });
   }
-
-  test("at 375px the theme button stays in the header", async ({ page, isMobile }) => {
-    test.skip(!isMobile, "phone layout");
-    await page.setViewportSize({ width: 375, height: 700 });
-    await page.goto("/en/");
-    await expect(page.locator("header > div").getByRole("button", { name: "Switch theme" })).toBeVisible();
-    await page.getByRole("button", { name: "Menu" }).click();
-    await expect(page.locator("#mobile-nav").getByRole("button", { name: "Switch theme" })).toHaveCount(0);
-  });
 
   // The right gap should equal the left padding at every phone width.
   for (const width of [320, 321, 323, 360, 374, 375, 414]) {
