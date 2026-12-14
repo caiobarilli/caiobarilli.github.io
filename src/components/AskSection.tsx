@@ -342,7 +342,7 @@ export function AskSection({ locale, questions, labels, contact }: Props) {
       try {
         const envelope = await callMcpTool(route.tool, route.args, { signal: controller.signal });
         if (controller.signal.aborted) return;
-        const answer = formatMcpResponse(route.tool, envelope, locale);
+        const answer = formatMcpResponse(route.tool, envelope, locale, question);
         setState({ status: "answer", question, answer, via: "static", tool: route.tool, fallback });
       } catch (error) {
         if (error instanceof McpClientError && error.code === "ABORTED") {

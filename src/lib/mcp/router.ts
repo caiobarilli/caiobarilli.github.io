@@ -23,10 +23,70 @@ const PROJECT_SLUG_PATTERNS: { slug: McpProjectSlug; pattern: RegExp }[] = [
   { slug: "mean", pattern: /\bmean\b/ },
 ];
 
+const EXPLICIT_GARDEN_PLANTS: { id: string; pattern: RegExp }[] = [
+  { id: "jiboia", pattern: /\b(jiboia|pothos)\b/ },
+  { id: "bromelia", pattern: /\b(bromelia|bromeliad)\b/ },
+  { id: "morango", pattern: /\b(morango|morangueiro|strawberry)\b/ },
+  { id: "bordo", pattern: /\b(coleus bordo|burgundy coleus|bordo)\b/ },
+  { id: "monstera", pattern: /\b(monstera|costela-de-adao)\b/ },
+  { id: "oregano", pattern: /\boregano\b/ },
+  { id: "salvia", pattern: /\bsalvia\b|\bsage\b(?!\s*(?:11|theme|acorn))/ },
+  { id: "espada", pattern: /\b(espada-de-sao-jorge|espada|snake plant)\b/ },
+  { id: "coleus", pattern: /\b(coleus azul|blue coleus|coleus)\b/ },
+  { id: "tomate", pattern: /\b(tomate-cereja|tomate|cherry tomato|tomato)\b/ },
+  { id: "orquidea", pattern: /\b(orquidea|orchid)\b/ },
+  { id: "rosa", pattern: /\b(rosa do deserto|desert rose)\b/ },
+  { id: "girassol", pattern: /\b(girassol|sunflower)\b/ },
+  { id: "lavanda", pattern: /\b(lavanda|lavender)\b/ },
+];
+
+function detectExplicitGardenPlant(q: string): string | null {
+  if (/\buvalab\b/.test(q) && /\bsage\b/.test(q) && !/\bsalvia\b/.test(q)) {
+    return null;
+  }
+  for (const { id, pattern } of EXPLICIT_GARDEN_PLANTS) {
+    if (pattern.test(q)) {
+      return id;
+    }
+  }
+  return null;
+}
+
+function isExplicitGardenIndexQuery(q: string): boolean {
+  if (
+    /\b(quais plantas|que plantas|cada planta|todas as plantas|plantas? do jardim|significado das plantas|modais do jardim|jardim digital|which plants|what plants|each plant|every plant|all plants|plants? in the garden|garden topic|garden modal)\b/.test(
+      q,
+    )
+  ) {
+    return true;
+  }
+  if (/\b(wordcamp|php day|laravel day|conquista\w*|achievement\w*|marco\w*|milestone\w*)\b/.test(q)) {
+    return false;
+  }
+  return /\b(jardim|garden)\b/.test(q);
+}
+
 export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResult {
   const q = normalizeQuery(rawQuestion);
   if (!q) {
     return { supported: false, reason: "empty" };
+  }
+
+  const explicitPlantId = detectExplicitGardenPlant(q);
+  if (explicitPlantId !== null) {
+    return {
+      supported: true,
+      tool: "get_garden_topic",
+      args: { lang: locale, id: explicitPlantId },
+    };
+  }
+
+  if (isExplicitGardenIndexQuery(q)) {
+    return {
+      supported: true,
+      tool: "get_garden_topic",
+      args: { lang: locale },
+    };
   }
 
   if (/\blarust\b/.test(q)) {
@@ -82,16 +142,16 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
   if (/\b(qualidade do software|quality of the software|qualidade de software|software quality|garante a qualidade|ensure.*quality)\b/.test(q)) {
     return {
       supported: true,
-      tool: "get_garden_topic",
-      args: { lang: locale, id: "salvia" },
+      tool: "get_faq",
+      args: { lang: locale, tag: "software-quality", include_policy: false },
     };
   }
 
   if (/\b(computacao em nuvem|cloud computing|infraestrutura.*(nuvem|cloud)|infrastructure.*cloud)\b/.test(q)) {
     return {
       supported: true,
-      tool: "get_garden_topic",
-      args: { lang: locale, id: "tomate" },
+      tool: "get_faq",
+      args: { lang: locale, tag: "cloud-infrastructure", include_policy: false },
     };
   }
 
@@ -209,14 +269,6 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
       supported: true,
       tool: "list_projects",
       args,
-    };
-  }
-
-  if (/\b(jardim|garden)\b/.test(q) && !/\b(wordcamp|php day|laravel day)\b/.test(q)) {
-    return {
-      supported: true,
-      tool: "get_garden_topic",
-      args: { lang: locale },
     };
   }
 

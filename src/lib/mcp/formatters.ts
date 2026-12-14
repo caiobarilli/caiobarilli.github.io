@@ -451,7 +451,22 @@ function formatPersonal(envelope: McpEnvelope, locale: Locale): FormattedAnswer 
   };
 }
 
-function formatGardenTopic(envelope: McpEnvelope, locale: Locale): FormattedAnswer {
+function detectGardenTextAction(question?: string): "summarize" | "optimize" | null {
+  if (!question) return null;
+  const normalized = question
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (/\b(resuma|resumo|resumir|summarize|summarise|summary)\b/.test(normalized)) {
+    return "summarize";
+  }
+  if (/\b(otimize|otimizar|melhore|melhorar|reescreva|reescrever|optimize|improve|rewrite)\b/.test(normalized)) {
+    return "optimize";
+  }
+  return null;
+}
+
+function formatGardenTopic(envelope: McpEnvelope, locale: Locale, question?: string): FormattedAnswer {
   const pt = locale === "pt-br";
   const data = isRecord(envelope.data) ? envelope.data : {};
   const paragraphs: string[] = [];
@@ -464,18 +479,43 @@ function formatGardenTopic(envelope: McpEnvelope, locale: Locale): FormattedAnsw
     const plantName = asString(data.plant_name);
     const competency = asString(data.competency);
     const heading = [plantName, competency].filter(Boolean).join(" — ");
+    const topicParagraphs = asStringArray(data.paragraphs);
+    const action = detectGardenTextAction(question);
+
     if (heading) paragraphs.push(heading);
-    for (const p of asStringArray(data.paragraphs)) {
-      paragraphs.push(p);
+    if (action === "summarize" && topicParagraphs.length > 0) {
+      const first = topicParagraphs[0];
+      const last = topicParagraphs.length > 1 ? topicParagraphs[topicParagraphs.length - 1] : undefined;
+      if (first) paragraphs.push(first);
+      if (last && last !== first) paragraphs.push(last);
+      paragraphs.push(
+        pt
+          ? "(Resumo gerado a partir do texto original do Portfolio Garden, sem alterar o conteúdo original.)"
+          : "(Summary generated from the original Portfolio Garden text without modifying the original content.)",
+      );
+    } else if (action === "optimize" && topicParagraphs.length > 0) {
+      for (const p of topicParagraphs) {
+        const firstSentence = p.split(/(?<=[.!?])\s+/)[0] ?? p;
+        bullets.push(firstSentence);
+      }
+      paragraphs.push(
+        pt
+          ? "(Versão condensada a partir do texto original do Portfolio Garden, sem modificar o dataset original.)"
+          : "(Condensed version based on the original Portfolio Garden text without modifying the original dataset.)",
+      );
+    } else {
+      for (const p of topicParagraphs) {
+        paragraphs.push(p);
+      }
     }
   } else if (mode === "index") {
     const topics = Array.isArray(data.topics) ? data.topics.filter(isRecord) : [];
-    paragraphs.push(pt ? "Competências do Portfolio Garden:" : "Portfolio Garden competencies:");
+    paragraphs.push(pt ? "Plantas do Portfolio Garden:" : "Portfolio Garden plants:");
     for (const topic of topics) {
       const order = asString(topic.order);
       const plantName = asString(topic.plant_name);
       const competency = asString(topic.competency);
-      const line = [order ? `${order}.` : undefined, plantName, competency ? `(${competency})` : undefined]
+      const line = [order ? `${order}.` : undefined, plantName, competency ? `— ${competency}` : undefined]
         .filter(Boolean)
         .join(" ");
       if (line) bullets.push(line);
@@ -511,7 +551,12 @@ function formatFaq(envelope: McpEnvelope, locale: Locale): FormattedAnswer {
   const sources: AnswerSource[] = [];
   const seen = new Set<string>();
 
-  if (faqs.length > 0) {
+  if (faqs.length === 1 && !policy) {
+    const a = asString(faqs[0]?.answer);
+    const q = asString(faqs[0]?.question);
+    if (a) paragraphs.push(a);
+    else if (q) paragraphs.push(q);
+  } else if (faqs.length > 0) {
     paragraphs.push(
       pt
         ? `Perguntas frequentes (${faqs.length}):`
@@ -628,7 +673,7 @@ function formatAchievements(envelope: McpEnvelope, locale: Locale): FormattedAns
   };
 }
 
-export function formatMcpResponse(tool: McpToolName, envelope: McpEnvelope, locale: Locale): FormattedAnswer {
+export function formatMcpResponse(tool: McpToolName, envelope: McpEnvelope, locale: Locale, question?: string): FormattedAnswer {
   switch (tool) {
     case "get_profile":
       return formatProfile(envelope, locale);
@@ -645,7 +690,7 @@ export function formatMcpResponse(tool: McpToolName, envelope: McpEnvelope, loca
     case "get_personal":
       return formatPersonal(envelope, locale);
     case "get_garden_topic":
-      return formatGardenTopic(envelope, locale);
+      return formatGardenTopic(envelope, locale, question);
     case "get_faq":
       return formatFaq(envelope, locale);
     case "get_achievements":
