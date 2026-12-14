@@ -4,7 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Locale } from "@/content/types";
-import { THEME_KEY } from "./ThemeScript";
+import { DARK_MODE_ENABLED, THEME_KEY } from "./ThemeScript";
+
+/** Temporarily hidden in the header while preserving implementations for future reactivation. */
+const SHOW_THEME_TOGGLE = DARK_MODE_ENABLED;
+const SHOW_AUDIO_TOGGLE = false;
 
 export type NavItem = { key: string; label: string; href: string };
 
@@ -322,13 +326,15 @@ export function Header({ locale, nav, labels }: Props) {
           </div>
 
           {/* Under 360px there is no room for it here: it moves into the mobile menu. */}
-          <ThemeButton label={labels.theme} className="max-[374px]:hidden" />
-          <AudioButton
-            audioOn={audioOn}
-            label={audioLabel}
-            onToggle={toggleAudio}
-            className="max-[419px]:hidden min-[420px]:flex"
-          />
+          {SHOW_THEME_TOGGLE && <ThemeButton label={labels.theme} className="max-[374px]:hidden" />}
+          {SHOW_AUDIO_TOGGLE && (
+            <AudioButton
+              audioOn={audioOn}
+              label={audioLabel}
+              onToggle={toggleAudio}
+              className="max-[419px]:hidden min-[420px]:flex"
+            />
+          )}
 
           <button
             type="button"
@@ -361,10 +367,12 @@ export function Header({ locale, nav, labels }: Props) {
               </Link>
             );
           })}
-          <div className="flex items-center gap-3 pt-4 min-[420px]:hidden">
-            <ThemeButton label={labels.theme} className="min-[375px]:hidden" />
-            <AudioButton audioOn={audioOn} label={audioLabel} onToggle={toggleAudio} className="flex" />
-          </div>
+          {(SHOW_THEME_TOGGLE || SHOW_AUDIO_TOGGLE) && (
+            <div className="flex items-center gap-3 pt-4 min-[420px]:hidden">
+              {SHOW_THEME_TOGGLE && <ThemeButton label={labels.theme} className="min-[375px]:hidden" />}
+              {SHOW_AUDIO_TOGGLE && <AudioButton audioOn={audioOn} label={audioLabel} onToggle={toggleAudio} className="flex" />}
+            </div>
+          )}
         </nav>
       )}
     </header>
