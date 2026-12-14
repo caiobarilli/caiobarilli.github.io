@@ -87,7 +87,7 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  if (/\b(computacao em nuvem|cloud computing|infraestrutura.*nuvem|infrastructure.*cloud)\b/.test(q)) {
+  if (/\b(computacao em nuvem|cloud computing|infraestrutura.*(nuvem|cloud)|infrastructure.*cloud)\b/.test(q)) {
     return {
       supported: true,
       tool: "get_garden_topic",
