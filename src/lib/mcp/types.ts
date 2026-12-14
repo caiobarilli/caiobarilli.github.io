@@ -8,8 +8,8 @@ export const MCP_TOOL_NAMES = [
   "get_stack",
   "get_articles",
   "get_personal",
-  "get_interests",
   "get_faq",
+  "get_garden_topic",
   "get_achievements",
 ] as const;
 

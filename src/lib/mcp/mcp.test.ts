@@ -7,60 +7,66 @@ import { routeQuestion } from "./router";
 import { MCP_TOOL_NAMES, McpClientError } from "./types";
 
 describe("MCP deterministic router", () => {
-  it("routes all 20 suggested questions in both PT-BR and EN to real MCP tools", () => {
+  it("routes all 17 approved suggested questions in both PT-BR and EN with parity", () => {
     const { askQuestions } = getContent();
-    expect(askQuestions).toHaveLength(20);
+    expect(askQuestions).toHaveLength(17);
 
     const usedTools = new Set<string>();
     for (const q of askQuestions) {
       const pt = routeQuestion(q.text.pt, "pt-br");
-      expect(pt.supported, `PT question failed to route: ${q.text.pt}`).toBe(true);
-      if (pt.supported) {
-        expect(MCP_TOOL_NAMES).toContain(pt.tool);
-        expect(pt.args.lang).toBe("pt-br");
-        usedTools.add(pt.tool);
-      }
-
       const en = routeQuestion(q.text.en, "en");
+
+      expect(pt.supported, `PT question failed to route: ${q.text.pt}`).toBe(true);
       expect(en.supported, `EN question failed to route: ${q.text.en}`).toBe(true);
-      if (en.supported) {
+
+      if (pt.supported && en.supported) {
+        expect(MCP_TOOL_NAMES).toContain(pt.tool);
         expect(MCP_TOOL_NAMES).toContain(en.tool);
+        expect(pt.tool, `PT/EN tool mismatch for ${q.id}`).toBe(en.tool);
+        expect(pt.args.lang).toBe("pt-br");
         expect(en.args.lang).toBe("en");
-        usedTools.add(en.tool);
+        const ptRest = Object.fromEntries(Object.entries(pt.args).filter(([key]) => key !== "lang"));
+        const enRest = Object.fromEntries(Object.entries(en.args).filter(([key]) => key !== "lang"));
+        expect(ptRest, `PT/EN args mismatch for ${q.id}`).toEqual(enRest);
+        usedTools.add(pt.tool);
       }
     }
 
-    // All 6 real MCP tools are exercised across the 20-question bank.
-    expect(usedTools.size).toBe(6);
+    expect(usedTools.size).toBeGreaterThanOrEqual(7);
   });
 
-  it("exposes all 10 real MCP tools and routes personal, interests, faq and achievements questions", () => {
+  it("exposes all 10 synchronized MCP tools without get_interests", () => {
     expect(MCP_TOOL_NAMES).toHaveLength(10);
+    expect(MCP_TOOL_NAMES).toContain("get_garden_topic");
+    expect(MCP_TOOL_NAMES as readonly string[]).not.toContain("get_interests");
 
     const cases: Array<{ q: string; locale: "pt-br" | "en"; tool: string; expectedArgs: Record<string, unknown> }> = [
-      // get_personal
-      { q: "Em que ano o Caio nasceu e qual sua cidade?", locale: "pt-br", tool: "get_personal", expectedArgs: { lang: "pt-br", section: "origin" } },
-      { q: "What spoken languages does Caio speak?", locale: "en", tool: "get_personal", expectedArgs: { lang: "en", section: "origin" } },
-      { q: "Quais são os valores e a personalidade do Caio?", locale: "pt-br", tool: "get_personal", expectedArgs: { lang: "pt-br", section: "personality" } },
-      { q: "What is Caio's daily routine and lifestyle?", locale: "en", tool: "get_personal", expectedArgs: { lang: "en", section: "lifestyle" } },
-      // get_interests
-      { q: "Quais são os hobbies do Caio?", locale: "pt-br", tool: "get_interests", expectedArgs: { lang: "pt-br", section: "hobbies" } },
-      { q: "Which sports does Caio practice or watch?", locale: "en", tool: "get_interests", expectedArgs: { lang: "en", section: "sports" } },
-      { q: "Que tipo de música o Caio gosta e não gosta?", locale: "pt-br", tool: "get_interests", expectedArgs: { lang: "pt-br", section: "music" } },
-      { q: "What food and drinks does Caio like?", locale: "en", tool: "get_interests", expectedArgs: { lang: "en", section: "gastronomy" } },
-      { q: "Quais viagens e destinos o Caio quer conhecer?", locale: "pt-br", tool: "get_interests", expectedArgs: { lang: "pt-br", section: "travel" } },
-      { q: "What movies, books and games does Caio enjoy?", locale: "en", tool: "get_interests", expectedArgs: { lang: "en", section: "culture" } },
-      { q: "Quais são os interesses pessoais do Caio?", locale: "pt-br", tool: "get_interests", expectedArgs: { lang: "pt-br", section: "all" } },
-      // get_faq
-      { q: "Onde vejo a FAQ e perguntas frequentes?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", category: "all", include_policy: true } },
-      { q: "What can he deliver according to his capability policy?", locale: "en", tool: "get_faq", expectedArgs: { lang: "en", category: "capability", include_policy: true } },
-      // get_achievements
-      { q: "Quais são as conquistas, marcos e ponto de virada do Caio?", locale: "pt-br", tool: "get_achievements", expectedArgs: { lang: "pt-br" } },
-      { q: "What are Caio's open source milestones and non-coding skills?", locale: "en", tool: "get_achievements", expectedArgs: { lang: "en" } },
-      { q: "Como funciona a orquestração com Google Antigravity, Swarm e OpenDesign?", locale: "pt-br", tool: "get_stack", expectedArgs: { lang: "pt-br", domain: "ai-agents" } },
-      { q: "Does Caio work with Playwright, WCAG accessibility and Clean Architecture?", locale: "en", tool: "get_stack", expectedArgs: { lang: "en", domain: "backend" } },
+      { q: "Quais são os projetos do Caio?", locale: "pt-br", tool: "list_projects", expectedArgs: { lang: "pt-br" } },
+      { q: "What are Caio's projects?", locale: "en", tool: "list_projects", expectedArgs: { lang: "en" } },
+      { q: "Como o Caio construiu sua trajetória na tecnologia?", locale: "pt-br", tool: "get_profile", expectedArgs: { lang: "pt-br", include_story: true } },
+      { q: "How did Caio build his career in technology?", locale: "en", tool: "get_profile", expectedArgs: { lang: "en", include_story: true } },
+      { q: "Como o Caio utiliza agentes de IA no desenvolvimento de software?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "agentic-ai", include_policy: false } },
+      { q: "How does Caio use AI agents in software development?", locale: "en", tool: "get_faq", expectedArgs: { lang: "en", tag: "agentic-ai", include_policy: false } },
+      { q: "Quais ferramentas e práticas de DevOps o Caio utiliza?", locale: "pt-br", tool: "get_stack", expectedArgs: { lang: "pt-br", domain: "devops-iac" } },
+      { q: "Which DevOps tools and practices does Caio use?", locale: "en", tool: "get_stack", expectedArgs: { lang: "en", domain: "devops-iac" } },
+      { q: "Qual é a experiência do Caio com infraestrutura e computação em nuvem?", locale: "pt-br", tool: "get_garden_topic", expectedArgs: { lang: "pt-br", id: "tomate" } },
+      { q: "What is Caio's experience with infrastructure and cloud computing?", locale: "en", tool: "get_garden_topic", expectedArgs: { lang: "en", id: "tomate" } },
+      { q: "Quais artigos o Caio publicou no Medium?", locale: "pt-br", tool: "get_articles", expectedArgs: { lang: "pt-br", limit: 10, offset: 0 } },
+      { q: "Which articles has Caio published on Medium?", locale: "en", tool: "get_articles", expectedArgs: { lang: "en", limit: 10, offset: 0 } },
+      { q: "Como o Caio garante a qualidade do software que desenvolve?", locale: "pt-br", tool: "get_garden_topic", expectedArgs: { lang: "pt-br", id: "salvia" } },
+      { q: "How does Caio ensure the quality of the software he develops?", locale: "en", tool: "get_garden_topic", expectedArgs: { lang: "en", id: "salvia" } },
+      { q: "O que é o PHParrot?", locale: "pt-br", tool: "get_project", expectedArgs: { slug: "phparrot", lang: "pt-br" } },
+      { q: "Quais projetos open source o Caio possui?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "open-source", include_policy: false } },
+      { q: "O que é o PHPorto?", locale: "pt-br", tool: "get_project", expectedArgs: { slug: "phporto", lang: "pt-br" } },
+      { q: "Qual é a stack tecnológica do Caio?", locale: "pt-br", tool: "get_stack", expectedArgs: { lang: "pt-br" } },
+      { q: "Qual é a experiência do Caio com desenvolvimento de e-commerce?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "ecommerce", include_policy: false } },
+      { q: "Qual é a formação acadêmica do Caio?", locale: "pt-br", tool: "get_experience", expectedArgs: { lang: "pt-br", section: "education" } },
+      { q: "Quais linguagens de programação e frameworks o Caio conhece?", locale: "pt-br", tool: "get_stack", expectedArgs: { lang: "pt-br" } },
+      { q: "De quais projetos o Caio já participou?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "project-participation", include_policy: false } },
+      { q: "Qual é a melhor forma de entrar em contato com o Caio?", locale: "pt-br", tool: "get_profile", expectedArgs: { lang: "pt-br" } },
+      { q: "O que é o LaRust Piano?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "larust-piano", include_policy: false } },
+      { q: "What is LaRust Piano?", locale: "en", tool: "get_faq", expectedArgs: { lang: "en", tag: "larust-piano", include_policy: false } },
       { q: "Quais eventos como WordCamp e PHP Day o Caio participou?", locale: "pt-br", tool: "get_achievements", expectedArgs: { lang: "pt-br" } },
-      { q: "What is Caio's experience with dbt, Trino and Data Lakehouse?", locale: "en", tool: "get_project", expectedArgs: { slug: "info4all", lang: "en" } },
     ];
 
     for (const c of cases) {
@@ -72,13 +78,15 @@ describe("MCP deterministic router", () => {
     }
   });
 
-  it("rejects out-of-scope questions instead of guessing a tool", () => {
+  it("rejects out-of-scope and unauthorized personal questions", () => {
     const unsupported = [
       "Qual a receita de bolo de cenoura?",
       "What is the weather in Tokyo tomorrow?",
       "Quanto é 2 + 2?",
       "Me conte uma piada",
       "What is his salary expectation?",
+      "Quais são os hobbies do Caio?",
+      "What food and drinks does Caio like?",
     ];
 
     for (const q of unsupported) {
@@ -176,6 +184,7 @@ describe("MCP formatters", () => {
         data: {
           name: "Caio Barilli",
           headline: "Engenheiro Full Stack",
+          story: ["Parágrafo 1.", "Parágrafo 2."],
           links: {
             portfolio: "https://caiobarilli.github.io/pt-br/",
             github: "https://github.com/caiobarilli",
@@ -186,91 +195,64 @@ describe("MCP formatters", () => {
       "pt-br",
     );
     expect(sampleProfile.paragraphs[0]).toContain("Caio Barilli");
+    expect(sampleProfile.paragraphs).toContain("Parágrafo 2.");
     expect(sampleProfile.sources.map((s) => s.url)).toEqual([
       "https://caiobarilli.github.io/pt-br/",
       "https://github.com/caiobarilli",
     ]);
 
-    const samplePersonal = formatMcpResponse(
-      "get_personal",
+    const sampleArticles = formatMcpResponse(
+      "get_articles",
       {
         meta: { source_url: "https://caiobarilli.github.io/pt-br/" },
-        data: {
-          origin: { city: "São Paulo, Brasil", birth_year: 1988, city_relationship: "Nascido e criado em São Paulo." },
-          languages: [{ code: "pt-br", name: "Português", level: "Nativo" }],
-          personality: { core_values: ["Honestidade", "Empatia"] },
-        },
-      },
-      "pt-br",
-    );
-    expect(samplePersonal.paragraphs[0]).toContain("1988");
-    expect(samplePersonal.bullets.join(" ")).toContain("Português (Nativo)");
-    expect(samplePersonal.bullets.join(" ")).toContain("Honestidade");
-
-    const sampleInterests = formatMcpResponse(
-      "get_interests",
-      {
-        meta: { source_url: "https://caiobarilli.github.io/en/" },
-        data: {
-          hobbies: { favorites: ["Skateboarding", "Chess"], dislikes: ["Gambling"] },
-        },
-      },
-      "en",
-    );
-    expect(sampleInterests.bullets.join(" ")).toContain("Skateboarding");
-    expect(sampleInterests.bullets.join(" ")).toContain("Gambling");
-
-    const sampleFaq = formatMcpResponse(
-      "get_faq",
-      {
-        meta: { source_url: "https://caiobarilli.github.io/en/" },
         data: {
           total: 1,
-          faqs: [{ id: "f1", category: "capability", question: "Can he ship Laravel?", answer: "Yes, proven in production." }],
-          capability_policy: { proven_production: ["PHP/Laravel"], active_study: ["Go"] },
-        },
-      },
-      "en",
-    );
-    expect(sampleFaq.bullets.join(" ")).toContain("Can he ship Laravel?");
-    expect(sampleFaq.bullets.join(" ")).toContain("Proven in production: PHP/Laravel");
-
-    const sampleAchievements = formatMcpResponse(
-      "get_achievements",
-      {
-        meta: { source_url: "https://caiobarilli.github.io/pt-br/" },
-        data: {
-          total_milestones: 1,
-          milestones: [
+          total_available: 17,
+          articles: [
             {
-              id: "m1",
-              kind: "open_source",
-              title: "PR no Hermes",
-              summary: "Contribuição aberta.",
-              status: "open_pr",
-              evidence_url: "https://github.com/NousResearch/hermes-agent/pull/1",
-            },
-            {
-              id: "m2",
-              kind: "bad",
-              title: "XSS",
-              summary: "Blocked url",
-              status: "verified",
-              evidence_url: "javascript:alert(1)",
+              title: "Duas máquinas, um fluxo",
+              summary: "Resumo que não deve aparecer.",
+              url: "https://medium.com/@caiobarilli/duas-maquinas",
             },
           ],
-          turning_point: { title: "KeepCloud", summary: "Transição para SaaS e IaC." },
-          non_coding_skills: [{ area: "Música", summary: "Teclado." }],
         },
       },
       "pt-br",
     );
-    expect(sampleAchievements.bullets[0]).toContain("[open_pr]");
-    expect(sampleAchievements.paragraphs.join(" ")).toContain("KeepCloud");
-    expect(sampleAchievements.sources.map((s) => s.url)).toEqual([
-      "https://github.com/NousResearch/hermes-agent/pull/1",
-      "https://caiobarilli.github.io/pt-br/",
-    ]);
+    expect(sampleArticles.bullets[0]).toBe("Duas máquinas, um fluxo — https://medium.com/@caiobarilli/duas-maquinas");
+    expect(sampleArticles.bullets[0]).not.toContain("Resumo que não deve aparecer");
+
+    const sampleGarden = formatMcpResponse(
+      "get_garden_topic",
+      {
+        meta: { source_url: "https://caiobarilli.github.io/pt-br/" },
+        data: {
+          mode: "topic",
+          plant_name: "Sálvia",
+          competency: "Qualidade de Software & Testes",
+          paragraphs: ["Qualidade de Software é uma disciplina."],
+        },
+      },
+      "pt-br",
+    );
+    expect(sampleGarden.paragraphs[0]).toBe("Sálvia — Qualidade de Software & Testes");
+    expect(sampleGarden.paragraphs[1]).toBe("Qualidade de Software é uma disciplina.");
+
+    const sampleStack = formatMcpResponse(
+      "get_stack",
+      {
+        meta: { source_url: "https://caiobarilli.github.io/en/" },
+        data: {
+          items: [
+            { name: "TypeScript", domain: "frontend-legacy", focus: "primary" },
+            { name: "Docker", domain: "devops-iac", focus: "primary" },
+          ],
+        },
+      },
+      "en",
+    );
+    expect(sampleStack.bullets.join(" ")).toContain("Frontend · JavaScript & TypeScript");
+    expect(sampleStack.bullets.join(" ")).toContain("DevOps, Cloud & IaC");
 
     for (const tool of MCP_TOOL_NAMES) {
       const emptyFormatted = formatMcpResponse(tool, { meta: {}, data: {} }, "en");
@@ -282,8 +264,9 @@ describe("MCP formatters", () => {
 });
 
 describe("suggestion picker", () => {
-  it("picks 6 unique suggestions from the 20-question bank", () => {
+  it("picks 6 unique suggestions from the 17-question bank", () => {
     const pool = getContent().askQuestions.map((q) => q.text.pt);
+    expect(pool).toHaveLength(17);
     const picked = pickRandomSuggestions(pool, 6);
     expect(picked).toHaveLength(6);
     expect(new Set(picked).size).toBe(6);

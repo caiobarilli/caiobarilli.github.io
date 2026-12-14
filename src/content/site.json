@@ -105,12 +105,12 @@
       "askLoading": "querying mcp…",
       "askSourcePrefix": "// source:",
       "askUnsupportedTitle": "Question outside the supported portfolio topics.",
-      "askUnsupportedBody": "Static MCP uses deterministic routing (not a generative AI chatbot) over my structured public MCP: profile, experience, projects, stack, articles, personal background, interests, FAQ and achievements. Try one of the suggested questions above or switch --via= to an AI provider.",
+      "askUnsupportedBody": "Static MCP uses deterministic routing (not a generative AI chatbot) over my structured public MCP: profile, experience, projects, stack, articles, Portfolio Garden topics, FAQ and achievements. Try one of the suggested questions above or switch --via= to an AI provider.",
       "askErrorTitle": "mcp: endpoint unavailable right now.",
       "askErrorBody": "Could not fetch a response from the public MCP right now. Try again in a moment.",
       "askRetry": "Try again",
       "askCard1Question": "What kind of question can I ask?",
-      "askCard1Answer": "You can ask about my projects, experience, education, technologies, articles, personal background, interests, FAQ, achievements and professional availability. The answers use public data from my portfolio, with the source shown.",
+      "askCard1Answer": "You can ask about my projects, experience, education, technologies, articles, Portfolio Garden topics, FAQ, achievements and open-source contributions. The answers use public data from my portfolio, with the source shown.",
       "askCard2Question": "How do I connect my MCP to an AI agent?",
       "askCard2Answer": "Use the Connect MCP button to check the setup steps for each platform and copy my public server address.",
       "askViaAriaPrefix": "Answer provider:",
@@ -266,12 +266,12 @@
       "askLoading": "consultando mcp…",
       "askSourcePrefix": "// fonte:",
       "askUnsupportedTitle": "Pergunta fora dos temas suportados do portfólio.",
-      "askUnsupportedBody": "O modo Static MCP usa roteamento determinístico (não é um chatbot generativo) sobre o meu MCP público estruturado: perfil, experiência, projetos, stack, artigos, contexto pessoal, interesses, FAQ e conquistas. Experimente uma das sugestões acima ou troque --via= para um provedor de IA.",
+      "askUnsupportedBody": "O modo Static MCP usa roteamento determinístico (não é um chatbot generativo) sobre o meu MCP público estruturado: perfil, experiência, projetos, stack, artigos, tópicos do Portfolio Garden, FAQ e conquistas. Experimente uma das sugestões acima ou troque --via= para um provedor de IA.",
       "askErrorTitle": "mcp: endpoint indisponível agora.",
       "askErrorBody": "Não foi possível obter resposta do MCP público neste momento. Tente novamente em instantes.",
       "askRetry": "Tentar de novo",
       "askCard1Question": "Que tipo de pergunta posso fazer?",
-      "askCard1Answer": "Você pode perguntar sobre meus projetos, experiência, formação, tecnologias, artigos, contexto pessoal, interesses, FAQ, conquistas e disponibilidade profissional. As respostas utilizam dados públicos do meu portfólio, com indicação da fonte.",
+      "askCard1Answer": "Você pode perguntar sobre meus projetos, experiência, formação, tecnologias, artigos, tópicos do Portfolio Garden, FAQ, conquistas e projetos open source. As respostas utilizam dados públicos do meu portfólio, com indicação da fonte.",
       "askCard2Question": "Como conecto meu MCP a um agente de IA?",
       "askCard2Answer": "Use o botão Conectar MCP para consultar as instruções de cada plataforma e copiar o endereço do meu servidor público.",
       "askViaAriaPrefix": "Provedor de resposta:",
@@ -2489,59 +2489,52 @@
   ],
   "askQuestions": [
     {
-      "id": "featured-projects",
+      "id": "projects",
       "text": {
-        "pt": "Quais projetos estão em destaque?",
-        "en": "Which projects are featured?"
+        "pt": "Quais são os projetos do Caio?",
+        "en": "What are Caio's projects?"
       }
     },
     {
-      "id": "php-laravel-exp",
+      "id": "career-trajectory",
       "text": {
-        "pt": "Qual é minha trajetória em engenharia de software?",
-        "en": "What is my background in software engineering?"
-      }
-    },
-    {
-      "id": "keeptask",
-      "text": {
-        "pt": "O que é o Keeptask?",
-        "en": "What is Keeptask?"
+        "pt": "Como o Caio construiu sua trajetória na tecnologia?",
+        "en": "How did Caio build his career in technology?"
       }
     },
     {
       "id": "ai-agents",
       "text": {
-        "pt": "Como uso agentes de IA no dia a dia?",
-        "en": "How do I use AI agents day to day?"
+        "pt": "Como o Caio utiliza agentes de IA no desenvolvimento de software?",
+        "en": "How does Caio use AI agents in software development?"
       }
     },
     {
-      "id": "devops-tools",
+      "id": "devops",
       "text": {
-        "pt": "Quais ferramentas de DevOps uso?",
-        "en": "Which DevOps tools do I use?"
+        "pt": "Quais ferramentas e práticas de DevOps o Caio utiliza?",
+        "en": "Which DevOps tools and practices does Caio use?"
       }
     },
     {
-      "id": "terraform-aws",
+      "id": "cloud-infrastructure",
       "text": {
-        "pt": "Trabalho com Terraform e AWS?",
-        "en": "Do I work with Terraform & AWS?"
+        "pt": "Qual é a experiência do Caio com infraestrutura e computação em nuvem?",
+        "en": "What is Caio's experience with infrastructure and cloud computing?"
       }
     },
     {
       "id": "medium-articles",
       "text": {
-        "pt": "Quais artigos publiquei no Medium?",
-        "en": "Which articles have I published on Medium?"
+        "pt": "Quais artigos o Caio publicou no Medium?",
+        "en": "Which articles has Caio published on Medium?"
       }
     },
     {
-      "id": "testing",
+      "id": "software-quality",
       "text": {
-        "pt": "Como os projetos são testados?",
-        "en": "How do I test my projects?"
+        "pt": "Como o Caio garante a qualidade do software que desenvolve?",
+        "en": "How does Caio ensure the quality of the software he develops?"
       }
     },
     {
@@ -2552,6 +2545,13 @@
       }
     },
     {
+      "id": "open-source",
+      "text": {
+        "pt": "Quais projetos open source o Caio possui?",
+        "en": "What open-source projects does Caio have?"
+      }
+    },
+    {
       "id": "phporto",
       "text": {
         "pt": "O que é o PHPorto?",
@@ -2559,73 +2559,52 @@
       }
     },
     {
-      "id": "main-stack",
+      "id": "tech-stack",
       "text": {
-        "pt": "Qual a minha stack principal?",
-        "en": "What is my main stack?"
+        "pt": "Qual é a stack tecnológica do Caio?",
+        "en": "What is Caio's technology stack?"
       }
     },
     {
       "id": "ecommerce",
       "text": {
-        "pt": "Já construí e-commerce?",
-        "en": "Have I built e-commerce?"
+        "pt": "Qual é a experiência do Caio com desenvolvimento de e-commerce?",
+        "en": "What is Caio's experience in e-commerce development?"
       }
     },
     {
       "id": "education",
       "text": {
-        "pt": "Qual a minha formação acadêmica e o MBA?",
-        "en": "What is my education and MBA background?"
+        "pt": "Qual é a formação acadêmica do Caio?",
+        "en": "What is Caio's educational background?"
       }
     },
     {
-      "id": "availability",
+      "id": "languages-frameworks",
       "text": {
-        "pt": "Estou aberto a vagas? Quais?",
-        "en": "Am I open to roles? Which ones?"
+        "pt": "Quais linguagens de programação e frameworks o Caio conhece?",
+        "en": "Which programming languages and frameworks does Caio know?"
       }
     },
     {
-      "id": "other-languages",
+      "id": "project-participation",
       "text": {
-        "pt": "Quais linguagens e frameworks fazem parte da minha experiência?",
-        "en": "Which languages and frameworks are part of my experience?"
-      }
-    },
-    {
-      "id": "info4all",
-      "text": {
-        "pt": "O que é o Info4All?",
-        "en": "What is Info4All?"
-      }
-    },
-    {
-      "id": "local-ai",
-      "text": {
-        "pt": "Uso IA local com Ollama?",
-        "en": "Do I use local AI with Ollama?"
-      }
-    },
-    {
-      "id": "tech-lead",
-      "text": {
-        "pt": "Onde atuei como Tech Lead?",
-        "en": "Where have I worked as a Tech Lead?"
-      }
-    },
-    {
-      "id": "keepcloud",
-      "text": {
-        "pt": "O que construí na KeepCloud?",
-        "en": "What did I build at KeepCloud?"
+        "pt": "De quais projetos o Caio já participou?",
+        "en": "What projects has Caio been involved in?"
       }
     },
     {
       "id": "contact",
       "text": {
-        "pt": "Qual a melhor forma de contato?",
-        "en": "What's the best way to reach me?"
+        "pt": "Qual é a melhor forma de entrar em contato com o Caio?",
+        "en": "What's the best way to contact Caio?"
+      }
+    },
+    {
+      "id": "larust-piano",
+      "text": {
+        "pt": "O que é o LaRust Piano?",
+        "en": "What is LaRust Piano?"
       }
     }
   ],

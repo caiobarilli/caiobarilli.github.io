@@ -53,8 +53,8 @@ function formatProfile(envelope: McpEnvelope, locale: Locale): FormattedAnswer {
   for (const item of focus) {
     bullets.push(item);
   }
-  if (story.length > 0) {
-    paragraphs.push(story[0]!);
+  for (const paragraph of story) {
+    paragraphs.push(paragraph);
   }
 
   const links = isRecord(data.links) ? data.links : {};
@@ -86,16 +86,17 @@ function formatExperience(envelope: McpEnvelope, locale: Locale): FormattedAnswe
   const earlier = Array.isArray(data.earlier_roles) ? data.earlier_roles.filter(isRecord) : [];
   const education = Array.isArray(data.education) ? data.education.filter(isRecord) : [];
   const certifications = Array.isArray(data.certifications) ? data.certifications.filter(isRecord) : [];
+  const officialSources = isRecord(data.official_sources) ? data.official_sources : undefined;
 
   if (primary.length > 0) {
     paragraphs.push(pt ? "Experiência principal:" : "Primary experience:");
     for (const role of primary) {
       const title = asString(role.role);
-      const company = asString(role.company);
+      const company = asString(role.company) ?? asString(role.context);
       const period = asString(role.period);
       const summary = asString(role.summary);
       const stack = asStringArray(role.stack);
-      const line = [[title, company].filter(Boolean).join(" @ "), period ? `(${period})` : undefined].filter(Boolean).join(" ");
+      const line = [[title, company].filter(Boolean).join(" — "), period ? `(${period})` : undefined].filter(Boolean).join(" ");
       const details = [summary, stack.length > 0 ? `Stack: ${stack.slice(0, 6).join(", ")}` : undefined].filter(Boolean).join(" ");
       if (line || details) {
         bullets.push([line, details].filter(Boolean).join(" — "));
@@ -114,10 +115,10 @@ function formatExperience(envelope: McpEnvelope, locale: Locale): FormattedAnswe
       );
       for (const role of earlier.slice(0, 6)) {
         const title = asString(role.role);
-        const company = asString(role.company);
+        const company = asString(role.company) ?? asString(role.context);
         const period = asString(role.period);
         const summary = asString(role.summary);
-        const head = [[title, company].filter(Boolean).join(" @ "), period ? `(${period})` : undefined].filter(Boolean).join(" ");
+        const head = [[title, company].filter(Boolean).join(" — "), period ? `(${period})` : undefined].filter(Boolean).join(" ");
         bullets.push([head, summary].filter(Boolean).join(" — "));
       }
     } else if (leadRoles.length > 0) {
@@ -154,6 +155,10 @@ function formatExperience(envelope: McpEnvelope, locale: Locale): FormattedAnswe
     }
   }
 
+  if (officialSources) {
+    addSource(sources, seen, pt ? "Experiência" : "Experience", officialSources.experience_page);
+    addSource(sources, seen, pt ? "Currículo (PDF)" : "Résumé (PDF)", officialSources.cv);
+  }
   addSource(sources, seen, envelope.meta?.source_url ? shortUrlLabel(envelope.meta.source_url) : pt ? "Experiência" : "Experience", envelope.meta?.source_url);
 
   return {
@@ -270,32 +275,37 @@ function formatStack(envelope: McpEnvelope, locale: Locale): FormattedAnswer {
   if (items.length === 0) {
     paragraphs.push(pt ? "Nenhum item de stack retornado para esse filtro." : "No stack items returned for that filter.");
   } else {
-    const primary = items.filter((item) => item.focus === "primary");
-    const secondary = items.filter((item) => item.focus !== "primary");
-
-    if (primary.length > 0) {
-      paragraphs.push(
-        pt
-          ? `Tecnologias principais em produção (${primary.length}):`
-          : `Primary production stack (${primary.length}):`,
-      );
-      for (const item of primary) {
-        const name = asString(item.name);
-        const notes = asString(item.notes);
-        if (name) {
-          bullets.push(notes ? `${name} — ${notes}` : name);
+    const domainLabels: Record<string, string> = pt
+      ? {
+          backend: "Backend",
+          "frontend-legacy": "Frontend · JavaScript & TypeScript",
+          "devops-iac": "DevOps, Cloud & IaC",
+          "ai-agents": "IA & Agentes",
         }
-      }
-    }
-
-    if (secondary.length > 0) {
-      const names = secondary.map((item) => asString(item.name)).filter(Boolean).join(", ");
-      if (names) {
-        paragraphs.push(
-          pt
-            ? `Outras tecnologias de projetos anteriores/estudo: ${names}.`
-            : `Earlier / secondary technologies: ${names}.`,
-        );
+      : {
+          backend: "Backend",
+          "frontend-legacy": "Frontend · JavaScript & TypeScript",
+          "devops-iac": "DevOps, Cloud & IaC",
+          "ai-agents": "AI & Agents",
+        };
+    const domainOrder = ["backend", "frontend-legacy", "devops-iac", "ai-agents"];
+    paragraphs.push(
+      pt
+        ? `Tecnologias documentadas por domínio (${items.length}):`
+        : `Documented technologies by domain (${items.length}):`,
+    );
+    for (const domain of domainOrder) {
+      const group = items.filter((item) => item.domain === domain);
+      if (group.length === 0) continue;
+      const entries = group
+        .map((item) => {
+          const name = asString(item.name);
+          const notes = asString(item.notes);
+          return name ? (notes ? `${name} (${notes})` : name) : undefined;
+        })
+        .filter(Boolean);
+      if (entries.length > 0) {
+        bullets.push(`${domainLabels[domain] ?? domain}: ${entries.join(" · ")}`);
       }
     }
   }
@@ -324,20 +334,25 @@ function formatArticles(envelope: McpEnvelope, locale: Locale): FormattedAnswer 
   if (articles.length === 0) {
     paragraphs.push(pt ? "Nenhum artigo retornado." : "No articles returned.");
   } else {
+    const totalAvailable = asNumber(data.total_available);
     paragraphs.push(
-      pt
-        ? `${articles.length} artigos selecionados no Medium:`
-        : `${articles.length} selected articles on Medium (published in Portuguese):`,
+      totalAvailable && totalAvailable > articles.length
+        ? pt
+          ? `Artigos publicados no Medium (${articles.length} de ${totalAvailable}):`
+          : `Published Medium articles (${articles.length} of ${totalAvailable}):`
+        : pt
+          ? `Artigos publicados no Medium (${articles.length}):`
+          : `Published Medium articles (${articles.length}):`,
     );
     for (const article of articles) {
       const title = asString(article.title);
-      const date = asString(article.published_at);
-      const summary = asString(article.summary);
-      const head = [title, date ? `(${date})` : undefined].filter(Boolean).join(" ");
-      if (head || summary) {
-        bullets.push([head, summary].filter(Boolean).join(" — "));
+      const url = asString(article.url);
+      if (title && url) {
+        bullets.push(`${title} — ${url}`);
+      } else if (title) {
+        bullets.push(title);
       }
-      addSource(sources, seen, title ?? "Medium", article.url);
+      addSource(sources, seen, title ?? "Medium", url);
     }
   }
 
@@ -369,12 +384,10 @@ function formatPersonal(envelope: McpEnvelope, locale: Locale): FormattedAnswer 
   const languages = Array.isArray(data.languages) ? data.languages.filter(isRecord) : [];
   const background = isRecord(data.background) ? data.background : undefined;
   const personality = isRecord(data.personality) ? data.personality : undefined;
-  const lifestyle = isRecord(data.lifestyle) ? data.lifestyle : undefined;
 
   if (origin) {
     const city = asString(origin.city);
     const birthYear = asNumber(origin.birth_year);
-    const cityRel = asString(origin.city_relationship);
     const head = [
       city,
       birthYear !== undefined ? (pt ? `nascido em ${birthYear}` : `born in ${birthYear}`) : undefined,
@@ -382,7 +395,6 @@ function formatPersonal(envelope: McpEnvelope, locale: Locale): FormattedAnswer 
       .filter(Boolean)
       .join(" · ");
     if (head) paragraphs.push(head);
-    if (cityRel) paragraphs.push(cityRel);
   }
 
   if (languages.length > 0) {
@@ -398,10 +410,8 @@ function formatPersonal(envelope: McpEnvelope, locale: Locale): FormattedAnswer 
   }
 
   if (background) {
-    const positioning = asString(background.public_positioning);
     const techOrigin = asString(background.tech_origin_story);
     const socialPolicy = asString(background.social_media_policy);
-    if (positioning) paragraphs.push(positioning);
     if (techOrigin) bullets.push(pt ? `Início na tecnologia: ${techOrigin}` : `Tech origin: ${techOrigin}`);
     if (socialPolicy) bullets.push(pt ? `Redes sociais: ${socialPolicy}` : `Social media: ${socialPolicy}`);
   }
@@ -409,9 +419,7 @@ function formatPersonal(envelope: McpEnvelope, locale: Locale): FormattedAnswer 
   if (personality) {
     const values = asStringArray(personality.core_values);
     const described = asStringArray(personality.described_as);
-    const comm = asString(personality.communication_style);
     const decision = asString(personality.decision_making);
-    const dislikes = asStringArray(personality.behavioral_dislikes);
 
     if (values.length > 0) {
       bullets.push(pt ? `Valores: ${values.join(", ")}` : `Core values: ${values.join(", ")}`);
@@ -419,24 +427,7 @@ function formatPersonal(envelope: McpEnvelope, locale: Locale): FormattedAnswer 
     if (described.length > 0) {
       bullets.push(pt ? `Perfil: ${described.join(", ")}` : `Described as: ${described.join(", ")}`);
     }
-    if (comm) bullets.push(pt ? `Comunicação: ${comm}` : `Communication: ${comm}`);
     if (decision) bullets.push(pt ? `Decisões: ${decision}` : `Decision-making: ${decision}`);
-    if (dislikes.length > 0) {
-      bullets.push(pt ? `Não gosta de: ${dislikes.join(", ")}` : `Dislikes: ${dislikes.join(", ")}`);
-    }
-  }
-
-  if (lifestyle) {
-    const rhythm = asString(lifestyle.daily_rhythm);
-    const env = asString(lifestyle.favorite_environment);
-    const pleasures = asString(lifestyle.small_pleasures);
-    const rest = asString(lifestyle.rest_style);
-    const dislikes = asString(lifestyle.situational_dislikes);
-    if (rhythm) paragraphs.push(rhythm);
-    if (env) bullets.push(pt ? `Ambiente favorito: ${env}` : `Favorite environment: ${env}`);
-    if (pleasures) bullets.push(pt ? `Pequenos prazeres: ${pleasures}` : `Small pleasures: ${pleasures}`);
-    if (rest) bullets.push(pt ? `Descanso: ${rest}` : `Rest style: ${rest}`);
-    if (dislikes) bullets.push(pt ? `Evita: ${dislikes}` : `Dislikes: ${dislikes}`);
   }
 
   if (paragraphs.length === 0 && bullets.length === 0) {
@@ -460,85 +451,37 @@ function formatPersonal(envelope: McpEnvelope, locale: Locale): FormattedAnswer 
   };
 }
 
-function formatInterests(envelope: McpEnvelope, locale: Locale): FormattedAnswer {
+function formatGardenTopic(envelope: McpEnvelope, locale: Locale): FormattedAnswer {
   const pt = locale === "pt-br";
   const data = isRecord(envelope.data) ? envelope.data : {};
   const paragraphs: string[] = [];
   const bullets: string[] = [];
   const sources: AnswerSource[] = [];
   const seen = new Set<string>();
+  const mode = asString(data.mode);
 
-  const hobbies = isRecord(data.hobbies) ? data.hobbies : undefined;
-  const sports = isRecord(data.sports) ? data.sports : undefined;
-  const music = isRecord(data.music) ? data.music : undefined;
-  const gastronomy = isRecord(data.gastronomy) ? data.gastronomy : undefined;
-  const travel = isRecord(data.travel) ? data.travel : undefined;
-  const culture = isRecord(data.culture) ? data.culture : undefined;
-
-  if (hobbies) {
-    const favs = asStringArray(hobbies.favorites);
-    const handsOn = asStringArray(hobbies.hands_on_favorites);
-    const weekend = asString(hobbies.ideal_weekend);
-    const dislikes = asStringArray(hobbies.dislikes);
-    if (favs.length > 0) bullets.push(pt ? `Hobbies: ${favs.join(", ")}` : `Hobbies: ${favs.join(", ")}`);
-    if (handsOn.length > 0) bullets.push(pt ? `Mão na massa: ${handsOn.join(", ")}` : `Hands-on: ${handsOn.join(", ")}`);
-    if (weekend) paragraphs.push(weekend);
-    if (dislikes.length > 0) bullets.push(pt ? `Não curte (hobbies): ${dislikes.join(", ")}` : `Dislikes (hobbies): ${dislikes.join(", ")}`);
-  }
-
-  if (sports) {
-    const practiced = asStringArray(sports.practiced);
-    const watched = asStringArray(sports.watched);
-    const dislikes = asStringArray(sports.dislikes);
-    if (practiced.length > 0) bullets.push(pt ? `Esportes praticados: ${practiced.join(", ")}` : `Sports practiced: ${practiced.join(", ")}`);
-    if (watched.length > 0) bullets.push(pt ? `Esportes acompanhados: ${watched.join(", ")}` : `Sports watched: ${watched.join(", ")}`);
-    if (dislikes.length > 0) bullets.push(pt ? `Não acompanha/gosta (esportes): ${dislikes.join(", ")}` : `Dislikes (sports): ${dislikes.join(", ")}`);
-  }
-
-  if (music) {
-    const profile = asString(music.profile);
-    const genres = asStringArray(music.favorite_genres);
-    const dislikes = asStringArray(music.dislikes);
-    if (profile) paragraphs.push(profile);
-    if (genres.length > 0) bullets.push(pt ? `Gêneros musicais: ${genres.join(", ")}` : `Favorite genres: ${genres.join(", ")}`);
-    if (dislikes.length > 0) bullets.push(pt ? `Não curte (música): ${dislikes.join(", ")}` : `Dislikes (music): ${dislikes.join(", ")}`);
-  }
-
-  if (gastronomy) {
-    const foods = asStringArray(gastronomy.favorite_foods);
-    const drinks = asStringArray(gastronomy.favorite_drinks);
-    const dislikedFoods = asStringArray(gastronomy.disliked_foods);
-    const dislikedDrinks = asStringArray(gastronomy.disliked_drinks);
-    if (foods.length > 0) bullets.push(pt ? `Comidas favoritas: ${foods.join(", ")}` : `Favorite foods: ${foods.join(", ")}`);
-    if (drinks.length > 0) bullets.push(pt ? `Bebidas favoritas: ${drinks.join(", ")}` : `Favorite drinks: ${drinks.join(", ")}`);
-    const avoid = [...dislikedFoods, ...dislikedDrinks];
-    if (avoid.length > 0) bullets.push(pt ? `Não gosta (gastronomia): ${avoid.join(", ")}` : `Dislikes (food/drinks): ${avoid.join(", ")}`);
-  }
-
-  if (travel) {
-    const style = asString(travel.style_preferences);
-    const wishlist = asStringArray(travel.wishlist);
-    const dislikes = asStringArray(travel.dislikes_and_avoided);
-    if (style) paragraphs.push(style);
-    if (wishlist.length > 0) bullets.push(pt ? `Destinos de interesse: ${wishlist.join(", ")}` : `Travel wishlist: ${wishlist.join(", ")}`);
-    if (dislikes.length > 0) bullets.push(pt ? `Evita em viagens: ${dislikes.join(", ")}` : `Avoids when traveling: ${dislikes.join(", ")}`);
-  }
-
-  if (culture) {
-    const movies = asStringArray(culture.movies_and_series);
-    const books = isRecord(culture.books) ? asStringArray(culture.books.notable) : [];
-    const games = isRecord(culture.games) ? asStringArray(culture.games.highlights) : [];
-    const dislikes = asStringArray(culture.entertainment_dislikes);
-    if (movies.length > 0) bullets.push(pt ? `Filmes e séries: ${movies.join(", ")}` : `Movies & series: ${movies.join(", ")}`);
-    if (books.length > 0) bullets.push(pt ? `Livros marcantes: ${books.join(", ")}` : `Notable books: ${books.join(", ")}`);
-    if (games.length > 0) bullets.push(pt ? `Jogos: ${games.join(", ")}` : `Games: ${games.join(", ")}`);
-    if (dislikes.length > 0) bullets.push(pt ? `Não curte (entretenimento): ${dislikes.join(", ")}` : `Dislikes (entertainment): ${dislikes.join(", ")}`);
-  }
-
-  if (paragraphs.length === 0 && bullets.length > 0) {
-    paragraphs.push(pt ? "Interesses, gostos e desgostos públicos:" : "Public interests, likes, and dislikes:");
-  } else if (paragraphs.length === 0 && bullets.length === 0) {
-    paragraphs.push(pt ? "Nenhum interesse retornado." : "No interests returned.");
+  if (mode === "topic") {
+    const plantName = asString(data.plant_name);
+    const competency = asString(data.competency);
+    const heading = [plantName, competency].filter(Boolean).join(" — ");
+    if (heading) paragraphs.push(heading);
+    for (const p of asStringArray(data.paragraphs)) {
+      paragraphs.push(p);
+    }
+  } else if (mode === "index") {
+    const topics = Array.isArray(data.topics) ? data.topics.filter(isRecord) : [];
+    paragraphs.push(pt ? "Competências do Portfolio Garden:" : "Portfolio Garden competencies:");
+    for (const topic of topics) {
+      const order = asString(topic.order);
+      const plantName = asString(topic.plant_name);
+      const competency = asString(topic.competency);
+      const line = [order ? `${order}.` : undefined, plantName, competency ? `(${competency})` : undefined]
+        .filter(Boolean)
+        .join(" ");
+      if (line) bullets.push(line);
+    }
+  } else {
+    paragraphs.push(pt ? "Nenhum tópico do Portfolio Garden encontrado." : "No Portfolio Garden topic found.");
   }
 
   addSource(
@@ -549,7 +492,7 @@ function formatInterests(envelope: McpEnvelope, locale: Locale): FormattedAnswer
   );
 
   return {
-    tool: "get_interests",
+    tool: "get_garden_topic",
     paragraphs,
     bullets,
     sources,
@@ -701,8 +644,8 @@ export function formatMcpResponse(tool: McpToolName, envelope: McpEnvelope, loca
       return formatArticles(envelope, locale);
     case "get_personal":
       return formatPersonal(envelope, locale);
-    case "get_interests":
-      return formatInterests(envelope, locale);
+    case "get_garden_topic":
+      return formatGardenTopic(envelope, locale);
     case "get_faq":
       return formatFaq(envelope, locale);
     case "get_achievements":
