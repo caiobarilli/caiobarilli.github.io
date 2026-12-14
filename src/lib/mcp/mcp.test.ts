@@ -52,12 +52,12 @@ describe("MCP deterministic router", () => {
       { q: "How does he use AI agents?", locale: "en", tool: "get_faq", expectedArgs: { lang: "en", tag: "agentic-ai", include_policy: false } },
       { q: "Quais ferramentas e práticas de DevOps utiliza?", locale: "pt-br", tool: "get_stack", expectedArgs: { lang: "pt-br", domain: "devops-iac" } },
       { q: "Which DevOps tools and practices does he use?", locale: "en", tool: "get_stack", expectedArgs: { lang: "en", domain: "devops-iac" } },
-      { q: "Qual é a experiência com infraestrutura e cloud?", locale: "pt-br", tool: "get_garden_topic", expectedArgs: { lang: "pt-br", id: "tomate" } },
-      { q: "What is his experience with infrastructure and cloud?", locale: "en", tool: "get_garden_topic", expectedArgs: { lang: "en", id: "tomate" } },
+      { q: "Qual é a experiência com infraestrutura e cloud?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "cloud-infrastructure", include_policy: false } },
+      { q: "What is his experience with infrastructure and cloud?", locale: "en", tool: "get_faq", expectedArgs: { lang: "en", tag: "cloud-infrastructure", include_policy: false } },
       { q: "Quais artigos publicou no Medium?", locale: "pt-br", tool: "get_articles", expectedArgs: { lang: "pt-br", limit: 10, offset: 0 } },
       { q: "Which articles has he published on Medium?", locale: "en", tool: "get_articles", expectedArgs: { lang: "en", limit: 10, offset: 0 } },
-      { q: "Como garante a qualidade do software?", locale: "pt-br", tool: "get_garden_topic", expectedArgs: { lang: "pt-br", id: "salvia" } },
-      { q: "How does he ensure software quality?", locale: "en", tool: "get_garden_topic", expectedArgs: { lang: "en", id: "salvia" } },
+      { q: "Como garante a qualidade do software?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "software-quality", include_policy: false } },
+      { q: "How does he ensure software quality?", locale: "en", tool: "get_faq", expectedArgs: { lang: "en", tag: "software-quality", include_policy: false } },
       { q: "O que é o PHParrot?", locale: "pt-br", tool: "get_project", expectedArgs: { slug: "phparrot", lang: "pt-br" } },
       { q: "What is PHParrot?", locale: "en", tool: "get_project", expectedArgs: { slug: "phparrot", lang: "en" } },
       { q: "De quais projetos open source ele participa?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "open-source", include_policy: false } },
@@ -87,6 +87,51 @@ describe("MCP deterministic router", () => {
         tool: c.tool,
         args: c.expectedArgs,
       });
+    }
+  });
+
+  it("routes explicit Portfolio Garden plant questions with PT-BR and EN parity while keeping professional queries separated", () => {
+    const gardenCases: Array<{ pt: string; en: string; expectedId?: string }> = [
+      { pt: "O que significa a Lavanda?", en: "What does Lavender mean?", expectedId: "lavanda" },
+      { pt: "O que cada planta representa?", en: "What does each plant represent?" },
+      { pt: "Quais plantas existem no jardim?", en: "Which plants exist in the garden?" },
+      { pt: "Qual é a história da Sálvia?", en: "What is the story of Sage?", expectedId: "salvia" },
+      { pt: "O que representa o Tomate?", en: "What does Cherry Tomato represent?", expectedId: "tomate" },
+      { pt: "Resuma o texto da Lavanda.", en: "Summarize the Lavender text.", expectedId: "lavanda" },
+      { pt: "Otimize o texto da Lavanda.", en: "Optimize the Lavender text.", expectedId: "lavanda" },
+    ];
+
+    for (const item of gardenCases) {
+      const pt = routeQuestion(item.pt, "pt-br");
+      const en = routeQuestion(item.en, "en");
+      expect(pt).toEqual({
+        supported: true,
+        tool: "get_garden_topic",
+        args: item.expectedId ? { lang: "pt-br", id: item.expectedId } : { lang: "pt-br" },
+      });
+      expect(en).toEqual({
+        supported: true,
+        tool: "get_garden_topic",
+        args: item.expectedId ? { lang: "en", id: item.expectedId } : { lang: "en" },
+      });
+    }
+
+    const professionalQueries = [
+      { q: "Como garante a qualidade do software?", locale: "pt-br" as const },
+      { q: "How does he ensure software quality?", locale: "en" as const },
+      { q: "Qual é a experiência com infraestrutura e cloud?", locale: "pt-br" as const },
+      { q: "What is his experience with infrastructure and cloud?", locale: "en" as const },
+      { q: "Como construiu sua trajetória na tecnologia?", locale: "pt-br" as const },
+      { q: "How did he build his career in technology?", locale: "en" as const },
+      { q: "O que é o Uvalab com Sage 11?", locale: "pt-br" as const },
+    ];
+
+    for (const item of professionalQueries) {
+      const route = routeQuestion(item.q, item.locale);
+      expect(route.supported).toBe(true);
+      if (route.supported) {
+        expect(route.tool, `Professional query leaked to get_garden_topic: ${item.q}`).not.toBe("get_garden_topic");
+      }
     }
   });
 
@@ -249,6 +294,51 @@ describe("MCP formatters", () => {
     );
     expect(sampleGarden.paragraphs[0]).toBe("Sálvia — Qualidade de Software & Testes");
     expect(sampleGarden.paragraphs[1]).toBe("Qualidade de Software é uma disciplina.");
+
+    const gardenEnvelope = {
+      meta: { source_url: "https://caiobarilli.github.io/pt-br/" },
+      data: {
+        mode: "topic",
+        plant_name: "Lavanda",
+        competency: "PHP",
+        paragraphs: [
+          "PHP é uma linguagem de programação de propósito geral.",
+          "Quando me formei pelo Senac, em 2015, comecei com PHP.",
+          "Até hoje, o PHP faz parte da minha caixa de ferramentas.",
+        ],
+      },
+    };
+    const gardenSnapshot = JSON.stringify(gardenEnvelope);
+
+    const summarizedGarden = formatMcpResponse("get_garden_topic", gardenEnvelope, "pt-br", "Resuma o texto da Lavanda.");
+    expect(summarizedGarden.paragraphs[0]).toBe("Lavanda — PHP");
+    expect(summarizedGarden.paragraphs.join(" ")).toContain("Resumo gerado a partir do texto original");
+    expect(summarizedGarden.paragraphs).toHaveLength(4);
+
+    const optimizedGarden = formatMcpResponse("get_garden_topic", gardenEnvelope, "pt-br", "Otimize o texto da Lavanda.");
+    expect(optimizedGarden.paragraphs[0]).toBe("Lavanda — PHP");
+    expect(optimizedGarden.bullets).toHaveLength(3);
+    expect(JSON.stringify(gardenEnvelope)).toBe(gardenSnapshot);
+
+    const singleFaq = formatMcpResponse(
+      "get_faq",
+      {
+        meta: { source_url: "https://caiobarilli.github.io/pt-br/" },
+        data: {
+          faqs: [
+            {
+              question: "Como o Caio garante a qualidade do software?",
+              answer: "Aplica testes automatizados, análise estática com Larastan e portões de qualidade.",
+            },
+          ],
+        },
+      },
+      "pt-br",
+    );
+    expect(singleFaq.paragraphs).toEqual([
+      "Aplica testes automatizados, análise estática com Larastan e portões de qualidade.",
+    ]);
+    expect(singleFaq.bullets).toEqual([]);
 
     const sampleStack = formatMcpResponse(
       "get_stack",
