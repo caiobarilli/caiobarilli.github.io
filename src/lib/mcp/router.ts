@@ -17,24 +17,50 @@ const PROJECT_SLUG_PATTERNS: { slug: McpProjectSlug; pattern: RegExp }[] = [
   { slug: "phparrot", pattern: /\b(phparrot|ollama|ia local|local ai)\b/ },
   { slug: "uvalab", pattern: /\b(uvalab|sage theme)\b/ },
   { slug: "aws-terraform", pattern: /\b(aws-terraform|terraform\b.*\baws|aws\b.*\bterraform)\b/ },
-  { slug: "nextjs-tailwind-store", pattern: /\b(nextjs-tailwind-store|e-?commerce|loja virtual|online store)\b/ },
+  { slug: "nextjs-tailwind-store", pattern: /\bnextjs-tailwind-store\b/ },
   { slug: "nestauth", pattern: /\bnestauth\b/ },
   { slug: "mern", pattern: /\bmern\b/ },
   { slug: "mean", pattern: /\bmean\b/ },
 ];
 
-/**
- * Deterministic intent router for Static MCP mode.
- * Maps only supported portfolio intents to one of the 10 real MCP tools.
- * Never guesses a tool for out-of-scope questions.
- */
 export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResult {
   const q = normalizeQuery(rawQuestion);
   if (!q) {
     return { supported: false, reason: "empty" };
   }
 
-  // 1. Specific project case study (`get_project`)
+  if (/\blarust\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_faq",
+      args: { lang: locale, tag: "larust-piano", include_policy: false },
+    };
+  }
+
+  if (/\b(open-?\s*source)\b/.test(q) && /\b(projeto|projetos|project|projects|possui|have|contribui\w*)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_faq",
+      args: { lang: locale, tag: "open-source", include_policy: false },
+    };
+  }
+
+  if (/\b(e-?commerce|loja virtual|online store)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_faq",
+      args: { lang: locale, tag: "ecommerce", include_policy: false },
+    };
+  }
+
+  if (/\b(quais projetos.*particip\w*|what projects.*involved)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_faq",
+      args: { lang: locale, tag: "project-participation", include_policy: false },
+    };
+  }
+
   for (const { slug, pattern } of PROJECT_SLUG_PATTERNS) {
     if (pattern.test(q)) {
       return {
@@ -45,17 +71,39 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     }
   }
 
-  // 2. Selected Medium articles (`get_articles`)
   if (/\b(artigo|artigos|article|articles|medium|publicou|published|escreveu|wrote|nativephp|post|posts)\b/.test(q)) {
     return {
       supported: true,
       tool: "get_articles",
-      args: { lang: locale, limit: 3 },
+      args: { lang: locale, limit: 10, offset: 0 },
     };
   }
 
-  // 3. Experience, career history, education & certifications (`get_experience`)
-  if (/\b(mba|fiap|senac|formacao|graduacao|faculdade|education|degree|university|academica)\b/.test(q)) {
+  if (/\b(qualidade do software|quality of the software|qualidade de software|software quality|garante a qualidade|ensure.*quality)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_garden_topic",
+      args: { lang: locale, id: "salvia" },
+    };
+  }
+
+  if (/\b(computacao em nuvem|cloud computing|infraestrutura.*nuvem|infrastructure.*cloud)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_garden_topic",
+      args: { lang: locale, id: "tomate" },
+    };
+  }
+
+  if (/\b(agentes? de ia|ai agents?)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_faq",
+      args: { lang: locale, tag: "agentic-ai", include_policy: false },
+    };
+  }
+
+  if (/\b(mba|fiap|senac|formacao|graduacao|faculdade|education|educational|degree|university|academica)\b/.test(q)) {
     return {
       supported: true,
       tool: "get_experience",
@@ -71,11 +119,11 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  if (/\b(keepcloud|agronegociar)\b/.test(q)) {
+  if (/\b(trajetoria|career in technology|historia|story|journey)\b/.test(q)) {
     return {
       supported: true,
-      tool: "get_experience",
-      args: { lang: locale, section: "primary" },
+      tool: "get_profile",
+      args: { lang: locale, include_story: true },
     };
   }
 
@@ -87,21 +135,7 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  if (
-    !/\b(linguage\w*|language\w*|framework\w*)\b/.test(q) &&
-    /\b(experienc\w*|carreira|career|tempo de|quantos anos|how many years|how much\b.*\bexperience|trabalhou|worked|emprego|jobs|historico|history|wsl|windows)\b/.test(
-      q,
-    )
-  ) {
-    return {
-      supported: true,
-      tool: "get_experience",
-      args: { lang: locale, section: "all" },
-    };
-  }
-
-  // 4. Tech stack, DevOps, AI agents & testing (`get_stack`)
-  if (/\b(agente|agentes|agent|agents|agentic|ia\b|ai\b|llm|antigravity|opendesign|swarm|litellm|finops|context engineering|engenharia de contexto|guardrail\w*|orquestra\w*|orchestrat\w*)\b/.test(q)) {
+  if (/\b(agente|agentes|agent|agents|agentic|llm|antigravity|opendesign|swarm|litellm|finops|context engineering|engenharia de contexto|guardrail\w*|orquestra\w*|orchestrat\w*)\b/.test(q)) {
     return {
       supported: true,
       tool: "get_stack",
@@ -133,7 +167,6 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  // Spoken languages (`get_personal` origin) checked before generic programming-language stack rule
   if (/\b(idioma\w*|spoken language\w*|fala ingles|speaks? english|fala portugues|portugues|portuguese)\b/.test(q)) {
     return {
       supported: true,
@@ -144,7 +177,7 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
 
   if (
     !/\b(wordcamp|php day|laravel day|larust|portfolio garden)\b/.test(q) &&
-    /\b(stack|tecnolog\w*|tech|ferramenta\w*|tool|tools|linguage\w*|language\w*|framework\w*|php|laravel|typescript|javascript|wordpress|node|nextjs|nestjs|angular|python|rust)\b/.test(
+    /\b(stack|tecnolog\w*|tech|ferramenta\w*|tool|tools|linguage\w*|programming language\w*|framework\w*|php|laravel|typescript|javascript|wordpress|node|nextjs|nestjs|angular|python|rust)\b/.test(
       q,
     )
   ) {
@@ -155,7 +188,18 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  // 5. Projects list (`list_projects`)
+  if (
+    /\b(experienc\w*|carreira|career|tempo de|quantos anos|how many years|how much\b.*\bexperience|trabalhou|worked|emprego|jobs|historico|history|wsl|windows)\b/.test(
+      q,
+    )
+  ) {
+    return {
+      supported: true,
+      tool: "get_experience",
+      args: { lang: locale, section: "all" },
+    };
+  }
+
   if (/\b(projeto|projetos|project|projects|portfolio|destaque|featured|flagship|case stud\w*|estudo\w* de caso)\b/.test(q)) {
     const args: Record<string, unknown> = { lang: locale };
     if (/\b(destaque|featured|flagship|principais|main)\b/.test(q)) {
@@ -168,9 +212,16 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  // 6. Achievements, milestones & turning point (`get_achievements`)
+  if (/\b(jardim|garden)\b/.test(q) && !/\b(wordcamp|php day|laravel day)\b/.test(q)) {
+    return {
+      supported: true,
+      tool: "get_garden_topic",
+      args: { lang: locale },
+    };
+  }
+
   if (
-    /\b(conquista\w*|achievement\w*|marco\w*|milestone\w*|ponto de virada|virada|turning point|open source|contribuic\w*|pull request\w*|hermes|pagar\.?me|pagarme|fora de codigo|non-coding|habilidades fora|wordcamp|php day|laravel day|larust|portfolio garden)\b/.test(
+    /\b(conquista\w*|achievement\w*|marco\w*|milestone\w*|ponto de virada|virada|turning point|open source|contribuic\w*|pull request\w*|hermes|pagar\.?me|pagarme|fora de codigo|non-coding|habilidades fora|wordcamp|php day|laravel day)\b/.test(
       q,
     )
   ) {
@@ -181,13 +232,12 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  // 7. FAQ & capability assessment policy (`get_faq`)
   if (
-    /\b(faq|perguntas frequentes|frequently asked|duvidas frequentes|consegue entregar|pode entregar|can he deliver|deliver|capacidade\w*|capability|politica de capacidade|comprovado em producao|proven production|estudo ativo|active study)\b/.test(
+    /\b(faq|perguntas frequentes|frequently asked|duvidas frequentes|consegue entregar|pode entregar|can he deliver|deliver|capacidade\w*|capability|politica de capacidade|comprovado em producao|proven production)\b/.test(
       q,
     )
   ) {
-    const category = /\b(consegue entregar|pode entregar|can he deliver|deliver|capacidade\w*|capability|politica de capacidade|comprovado em producao|proven production|estudo ativo|active study)\b/.test(
+    const category = /\b(consegue entregar|pode entregar|can he deliver|deliver|capacidade\w*|capability|politica de capacidade|comprovado em producao|proven production)\b/.test(
       q,
     )
       ? "capability"
@@ -199,64 +249,6 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  // 8. Interests, hobbies, sports, music, gastronomy, travel & culture (`get_interests`)
-  if (/\b(esporte\w*|sport\w*|skate|futebol|soccer|monociclo|unicycle|musculacao)\b/.test(q)) {
-    return {
-      supported: true,
-      tool: "get_interests",
-      args: { lang: locale, section: "sports" },
-    };
-  }
-
-  if (/\b(musica\w*|music|jazz|reggae|sertanejo|funk|gospel|teclado|genero musical)\b/.test(q)) {
-    return {
-      supported: true,
-      tool: "get_interests",
-      args: { lang: locale, section: "music" },
-    };
-  }
-
-  if (/\b(comida\w*|food\w*|bebida\w*|drink\w*|cozinha\w*|cook\w*|gastronomia|gastronomy|pizza|cogumelo\w*|culinaria|culinary)\b/.test(q)) {
-    return {
-      supported: true,
-      tool: "get_interests",
-      args: { lang: locale, section: "gastronomy" },
-    };
-  }
-
-  if (/\b(viage\w*|viajar|travel\w*|destino\w*|resort\w*|tristao)\b/.test(q)) {
-    return {
-      supported: true,
-      tool: "get_interests",
-      args: { lang: locale, section: "travel" },
-    };
-  }
-
-  if (/\b(filme\w*|movie\w*|serie\w*|livro\w*|book\w*|jogo\w*|game\w*|emulacao|emulation|criador\w*|creator\w*|entretenimento|entertainment|tiktok|aposta\w*)\b/.test(q)) {
-    return {
-      supported: true,
-      tool: "get_interests",
-      args: { lang: locale, section: "culture" },
-    };
-  }
-
-  if (/\b(hobb\w*|passatempo\w*|xadrez|chess|jardin\w*|garden\w*|planta\w*|calopsita|fim de semana|weekend|fotografia|photography|desenho|drawing|hardware|eletronica)\b/.test(q)) {
-    return {
-      supported: true,
-      tool: "get_interests",
-      args: { lang: locale, section: "hobbies" },
-    };
-  }
-
-  if (/\b(interesse\w*|interest\w*|gosta|desgosta|nao gosta|likes|dislikes|gostos|desgostos)\b/.test(q)) {
-    return {
-      supported: true,
-      tool: "get_interests",
-      args: { lang: locale, section: "all" },
-    };
-  }
-
-  // 9. Personal background, origin, values, personality & lifestyle (`get_personal`)
   if (/\b(1988|ano de nascimento|nasceu|born|birth year|nascimento|idade|age|origem|origin|sao paulo|cidade|redes sociais|social media)\b/.test(q)) {
     return {
       supported: true,
@@ -265,19 +257,11 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
     };
   }
 
-  if (/\b(personalidade|personality|valor|valores|values|comunicacao|communication|decisao|decision|jeito de ser|comportamento)\b/.test(q)) {
+  if (/\b(personalidade|personality|valor|valores|values|decisao|decision)\b/.test(q)) {
     return {
       supported: true,
       tool: "get_personal",
       args: { lang: locale, section: "personality" },
-    };
-  }
-
-  if (/\b(rotina|routine|estilo de vida|lifestyle|home office|descanso|rest|ambiente favorito|dia a dia|daily rhythm)\b/.test(q)) {
-    return {
-      supported: true,
-      tool: "get_personal",
-      args: { lang: locale, section: "lifestyle" },
     };
   }
 
@@ -286,15 +270,6 @@ export function routeQuestion(rawQuestion: string, locale: Locale): McpRouteResu
       supported: true,
       tool: "get_personal",
       args: { lang: locale, section: "all" },
-    };
-  }
-
-  // 10. Profile, availability, story & contact (`get_profile`)
-  if (/\b(historia|story|trajetoria|journey|background)\b/.test(q)) {
-    return {
-      supported: true,
-      tool: "get_profile",
-      args: { lang: locale, include_story: true },
     };
   }
 
