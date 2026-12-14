@@ -2491,15 +2491,15 @@
     {
       "id": "projects",
       "text": {
-        "pt": "Quais são os projetos do Caio?",
-        "en": "What are Caio's projects?"
+        "pt": "Quais são os projetos?",
+        "en": "What are the projects?"
       }
     },
     {
       "id": "career-trajectory",
       "text": {
-        "pt": "Como o Caio construiu sua trajetória na tecnologia?",
-        "en": "How did Caio build his career in technology?"
+        "pt": "Como construiu sua trajetória na tecnologia?",
+        "en": "How did he build his career in technology?"
       }
     },
     {
@@ -2512,8 +2512,8 @@
     {
       "id": "devops",
       "text": {
-        "pt": "Quais ferramentas e práticas de DevOps o Caio utiliza?",
-        "en": "Which DevOps tools and practices does Caio use?"
+        "pt": "Quais ferramentas e práticas de DevOps utiliza?",
+        "en": "Which DevOps tools and practices does he use?"
       }
     },
     {
@@ -2526,15 +2526,15 @@
     {
       "id": "medium-articles",
       "text": {
-        "pt": "Quais artigos o Caio publicou no Medium?",
-        "en": "Which articles has Caio published on Medium?"
+        "pt": "Quais artigos publicou no Medium?",
+        "en": "Which articles has he published on Medium?"
       }
     },
     {
       "id": "software-quality",
       "text": {
-        "pt": "Como o Caio garante a qualidade do software que desenvolve?",
-        "en": "How does Caio ensure the quality of the software he develops?"
+        "pt": "Como garante a qualidade do software?",
+        "en": "How does he ensure software quality?"
       }
     },
     {
@@ -2568,15 +2568,15 @@
     {
       "id": "ecommerce",
       "text": {
-        "pt": "Qual é a experiência do Caio com desenvolvimento de e-commerce?",
-        "en": "What is Caio's experience in e-commerce development?"
+        "pt": "Qual é a experiência com e-commerce?",
+        "en": "What is his experience with e-commerce?"
       }
     },
     {
       "id": "education",
       "text": {
-        "pt": "Qual é a formação acadêmica do Caio?",
-        "en": "What is Caio's educational background?"
+        "pt": "Qual é a formação acadêmica?",
+        "en": "What is his educational background?"
       }
     },
     {
@@ -2589,15 +2589,15 @@
     {
       "id": "project-participation",
       "text": {
-        "pt": "De quais projetos o Caio já participou?",
-        "en": "What projects has Caio been involved in?"
+        "pt": "De quais projetos já participou?",
+        "en": "What projects has he been involved in?"
       }
     },
     {
       "id": "contact",
       "text": {
-        "pt": "Qual é a melhor forma de entrar em contato com o Caio?",
-        "en": "What's the best way to contact Caio?"
+        "pt": "Como entrar em contato?",
+        "en": "How can I contact him?"
       }
     },
     {

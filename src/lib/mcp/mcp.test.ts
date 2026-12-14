@@ -13,6 +13,9 @@ describe("MCP deterministic router", () => {
 
     const usedTools = new Set<string>();
     for (const q of askQuestions) {
+      expect(q.text.pt, `PT question must not mention Caio: ${q.text.pt}`).not.toMatch(/\bcaio\b/i);
+      expect(q.text.en, `EN question must not mention Caio: ${q.text.en}`).not.toMatch(/\bcaio\b/i);
+
       const pt = routeQuestion(q.text.pt, "pt-br");
       const en = routeQuestion(q.text.en, "en");
 
@@ -41,32 +44,38 @@ describe("MCP deterministic router", () => {
     expect(MCP_TOOL_NAMES as readonly string[]).not.toContain("get_interests");
 
     const cases: Array<{ q: string; locale: "pt-br" | "en"; tool: string; expectedArgs: Record<string, unknown> }> = [
-      { q: "Quais são os projetos do Caio?", locale: "pt-br", tool: "list_projects", expectedArgs: { lang: "pt-br" } },
-      { q: "What are Caio's projects?", locale: "en", tool: "list_projects", expectedArgs: { lang: "en" } },
-      { q: "Como o Caio construiu sua trajetória na tecnologia?", locale: "pt-br", tool: "get_profile", expectedArgs: { lang: "pt-br", include_story: true } },
-      { q: "How did Caio build his career in technology?", locale: "en", tool: "get_profile", expectedArgs: { lang: "en", include_story: true } },
+      { q: "Quais são os projetos?", locale: "pt-br", tool: "list_projects", expectedArgs: { lang: "pt-br" } },
+      { q: "What are the projects?", locale: "en", tool: "list_projects", expectedArgs: { lang: "en" } },
+      { q: "Como construiu sua trajetória na tecnologia?", locale: "pt-br", tool: "get_profile", expectedArgs: { lang: "pt-br", include_story: true } },
+      { q: "How did he build his career in technology?", locale: "en", tool: "get_profile", expectedArgs: { lang: "en", include_story: true } },
       { q: "Como utiliza agentes de IA?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "agentic-ai", include_policy: false } },
       { q: "How does he use AI agents?", locale: "en", tool: "get_faq", expectedArgs: { lang: "en", tag: "agentic-ai", include_policy: false } },
-      { q: "Quais ferramentas e práticas de DevOps o Caio utiliza?", locale: "pt-br", tool: "get_stack", expectedArgs: { lang: "pt-br", domain: "devops-iac" } },
-      { q: "Which DevOps tools and practices does Caio use?", locale: "en", tool: "get_stack", expectedArgs: { lang: "en", domain: "devops-iac" } },
+      { q: "Quais ferramentas e práticas de DevOps utiliza?", locale: "pt-br", tool: "get_stack", expectedArgs: { lang: "pt-br", domain: "devops-iac" } },
+      { q: "Which DevOps tools and practices does he use?", locale: "en", tool: "get_stack", expectedArgs: { lang: "en", domain: "devops-iac" } },
       { q: "Qual é a experiência com infraestrutura e cloud?", locale: "pt-br", tool: "get_garden_topic", expectedArgs: { lang: "pt-br", id: "tomate" } },
       { q: "What is his experience with infrastructure and cloud?", locale: "en", tool: "get_garden_topic", expectedArgs: { lang: "en", id: "tomate" } },
-      { q: "Quais artigos o Caio publicou no Medium?", locale: "pt-br", tool: "get_articles", expectedArgs: { lang: "pt-br", limit: 10, offset: 0 } },
-      { q: "Which articles has Caio published on Medium?", locale: "en", tool: "get_articles", expectedArgs: { lang: "en", limit: 10, offset: 0 } },
-      { q: "Como o Caio garante a qualidade do software que desenvolve?", locale: "pt-br", tool: "get_garden_topic", expectedArgs: { lang: "pt-br", id: "salvia" } },
-      { q: "How does Caio ensure the quality of the software he develops?", locale: "en", tool: "get_garden_topic", expectedArgs: { lang: "en", id: "salvia" } },
+      { q: "Quais artigos publicou no Medium?", locale: "pt-br", tool: "get_articles", expectedArgs: { lang: "pt-br", limit: 10, offset: 0 } },
+      { q: "Which articles has he published on Medium?", locale: "en", tool: "get_articles", expectedArgs: { lang: "en", limit: 10, offset: 0 } },
+      { q: "Como garante a qualidade do software?", locale: "pt-br", tool: "get_garden_topic", expectedArgs: { lang: "pt-br", id: "salvia" } },
+      { q: "How does he ensure software quality?", locale: "en", tool: "get_garden_topic", expectedArgs: { lang: "en", id: "salvia" } },
       { q: "O que é o PHParrot?", locale: "pt-br", tool: "get_project", expectedArgs: { slug: "phparrot", lang: "pt-br" } },
+      { q: "What is PHParrot?", locale: "en", tool: "get_project", expectedArgs: { slug: "phparrot", lang: "en" } },
       { q: "De quais projetos open source ele participa?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "open-source", include_policy: false } },
       { q: "Which open-source projects does he participate in?", locale: "en", tool: "get_faq", expectedArgs: { lang: "en", tag: "open-source", include_policy: false } },
       { q: "O que é o PHPorto?", locale: "pt-br", tool: "get_project", expectedArgs: { slug: "phporto", lang: "pt-br" } },
+      { q: "What is PHPorto?", locale: "en", tool: "get_project", expectedArgs: { slug: "phporto", lang: "en" } },
       { q: "Qual é a stack tecnológica?", locale: "pt-br", tool: "get_stack", expectedArgs: { lang: "pt-br" } },
       { q: "What is the technology stack?", locale: "en", tool: "get_stack", expectedArgs: { lang: "en" } },
-      { q: "Qual é a experiência do Caio com desenvolvimento de e-commerce?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "ecommerce", include_policy: false } },
-      { q: "Qual é a formação acadêmica do Caio?", locale: "pt-br", tool: "get_experience", expectedArgs: { lang: "pt-br", section: "education" } },
+      { q: "Qual é a experiência com e-commerce?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "ecommerce", include_policy: false } },
+      { q: "What is his experience with e-commerce?", locale: "en", tool: "get_faq", expectedArgs: { lang: "en", tag: "ecommerce", include_policy: false } },
+      { q: "Qual é a formação acadêmica?", locale: "pt-br", tool: "get_experience", expectedArgs: { lang: "pt-br", section: "education" } },
+      { q: "What is his educational background?", locale: "en", tool: "get_experience", expectedArgs: { lang: "en", section: "education" } },
       { q: "Quais linguagens e frameworks domina?", locale: "pt-br", tool: "get_stack", expectedArgs: { lang: "pt-br" } },
       { q: "Which languages and frameworks does he master?", locale: "en", tool: "get_stack", expectedArgs: { lang: "en" } },
-      { q: "De quais projetos o Caio já participou?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "project-participation", include_policy: false } },
-      { q: "Qual é a melhor forma de entrar em contato com o Caio?", locale: "pt-br", tool: "get_profile", expectedArgs: { lang: "pt-br" } },
+      { q: "De quais projetos já participou?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "project-participation", include_policy: false } },
+      { q: "What projects has he been involved in?", locale: "en", tool: "get_faq", expectedArgs: { lang: "en", tag: "project-participation", include_policy: false } },
+      { q: "Como entrar em contato?", locale: "pt-br", tool: "get_profile", expectedArgs: { lang: "pt-br" } },
+      { q: "How can I contact him?", locale: "en", tool: "get_profile", expectedArgs: { lang: "en" } },
       { q: "O que é o LaRust Piano?", locale: "pt-br", tool: "get_faq", expectedArgs: { lang: "pt-br", tag: "larust-piano", include_policy: false } },
       { q: "What is LaRust Piano?", locale: "en", tool: "get_faq", expectedArgs: { lang: "en", tag: "larust-piano", include_policy: false } },
       { q: "Quais eventos como WordCamp e PHP Day o Caio participou?", locale: "pt-br", tool: "get_achievements", expectedArgs: { lang: "pt-br" } },
