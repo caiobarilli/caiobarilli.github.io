@@ -5,7 +5,7 @@
 
 /* Palette primitives: the accent green is written once, here. */
 :root {
-  --lime: oklch(0.88 0.19 128);
+  --lime: #bbef68;
   --lime-deep: oklch(0.45 0.13 140);
 }
 
@@ -23,12 +23,12 @@
   --faint: #626860;
   --stripe: #e3e6df;
   --accent: var(--lime);
-  --accent-text: var(--lime-deep);
-  --accent-line: color-mix(in oklch, var(--lime-deep) 40%, transparent);
+  --accent-text: var(--lime);
+  --accent-line: color-mix(in oklch, var(--lime) 40%, transparent);
   --on-accent: #0d0f0e;
   --btn-bg: #121412;
   --btn-ink: #f3f4f0;
-  --focus: var(--lime-deep);
+  --focus: var(--lime);
   --error: #b3400f;
   --demo: #8a5a00;
   --bg-blur: rgba(243, 244, 240, 0.85);

@@ -59,7 +59,7 @@ export function ProjectGrid({ projects, filters, labels }: Props) {
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-5">
         {[...main, ...others].map((p) => (
           <article key={p.slug} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface">
-            <Link href={p.href} tabIndex={-1} aria-hidden="true" className="block"><Shot src={p.img} alt="" label={labels.placeholder} file={`${labels.screenshot} · ${p.shot}`} className="aspect-[16/10]" /></Link>
+            <Link href={p.href} tabIndex={-1} aria-hidden="true" className="block border-b border-bg"><Shot src={p.img} alt="" label={labels.placeholder} file={`${labels.screenshot} · ${p.shot}`} className="aspect-[16/10]" /></Link>
             <div className="flex flex-1 flex-col gap-2.5 p-6">
               <div className="flex justify-between gap-3 font-mono text-xs font-medium">
                 <span className="text-accent-text">{p.tag}</span>

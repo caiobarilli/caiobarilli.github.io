@@ -114,7 +114,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           </div>
 
           <article className="mb-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,440px),1fr))] overflow-hidden rounded-2xl border border-line bg-surface">
-            <Link href={projectHref(locale, hero)} tabIndex={-1} aria-hidden="true" className="block h-full"><Shot src={shotSrc(hero.shot)} alt="" label={s("placeholder")} file={`${s("screenshot")} · ${hero.shot}`} priority sizes="(max-width: 500px) calc(100vw - 40px), (max-width: 959px) 92vw, 560px" className="min-h-[clamp(220px,32vw,420px)] p-4 text-xs !h-full !object-left-top" /></Link>
+            <Link href={projectHref(locale, hero)} tabIndex={-1} aria-hidden="true" className="block h-full border-b border-bg"><Shot src={shotSrc(hero.shot)} alt="" label={s("placeholder")} file={`${s("screenshot")} · ${hero.shot}`} priority sizes="(max-width: 500px) calc(100vw - 40px), (max-width: 959px) 92vw, 560px" className="min-h-[clamp(220px,32vw,420px)] p-4 text-xs !h-full !object-left-top" /></Link>
             <div className="flex flex-col justify-center gap-4 p-[clamp(24px,4vw,40px)]">
               <span className="self-start rounded-full border border-accent-line px-2.5 py-1 font-mono text-xs font-medium text-accent-text">
                 {localize(hero.tag, locale)}
@@ -131,7 +131,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-5">
             {rest.map((p) => (
               <article key={p.slug} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface">
-                <Link href={projectHref(locale, p)} tabIndex={-1} aria-hidden="true" className="block"><Shot src={shotSrc(p.shot)} alt="" label={s("placeholder")} file={`${s("screenshot")} · ${p.shot}`} className="aspect-[16/10]" /></Link>
+                <Link href={projectHref(locale, p)} tabIndex={-1} aria-hidden="true" className="block border-b border-bg"><Shot src={shotSrc(p.shot)} alt="" label={s("placeholder")} file={`${s("screenshot")} · ${p.shot}`} className="aspect-[16/10]" /></Link>
                 <div className="flex flex-1 flex-col gap-2.5 p-6">
                   <span className="font-mono text-xs font-medium text-accent-text">{localize(p.tag, locale)}</span>
                   <h3 className="text-2xl leading-[1.15] font-semibold tracking-[-0.02em]"><Link href={projectHref(locale, p)} className="inline-flex min-h-11 items-center hover:text-accent-text">{localize(p.name, locale)}</Link></h3>

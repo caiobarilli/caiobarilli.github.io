@@ -704,15 +704,15 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
               style={{ left: `${connectorGeom.left}px`, top: `${connectorGeom.top}px` }}
             >
               <path
-                className="connector-path fill-none stroke-ink/30"
-                strokeWidth={1.25}
+                className="connector-path fill-none stroke-surface"
+                strokeWidth={1}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 d={connectorGeom.pathData}
               />
               <circle
-                className="connector-dot fill-ink/45"
-                r={2.5}
+                className="connector-dot fill-surface"
+                r={2}
                 cx={connectorGeom.dotX}
                 cy={connectorGeom.dotY}
               />
