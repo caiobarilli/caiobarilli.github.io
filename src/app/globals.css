@@ -23,12 +23,12 @@
   --faint: #626860;
   --stripe: #e3e6df;
   --accent: var(--lime);
-  --accent-text: var(--lime);
-  --accent-line: color-mix(in oklch, var(--lime) 40%, transparent);
+  --accent-text: var(--lime-deep);
+  --accent-line: color-mix(in oklch, var(--lime-deep) 40%, transparent);
   --on-accent: #0d0f0e;
   --btn-bg: #121412;
   --btn-ink: #f3f4f0;
-  --focus: var(--lime);
+  --focus: var(--lime-deep);
   --error: #b3400f;
   --demo: #8a5a00;
   --bg-blur: rgba(243, 244, 240, 0.85);
@@ -87,6 +87,7 @@
   --color-on-accent: var(--on-accent);
   --color-btn: var(--btn-bg);
   --color-btn-ink: var(--btn-ink);
+  --color-focus: var(--focus);
   --color-error: var(--error);
   --color-demo: var(--demo);
   --color-bg-blur: var(--bg-blur);

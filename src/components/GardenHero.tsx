@@ -589,7 +589,7 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
                     closeBalloon();
                   }, 10);
                 }}
-                className={`plant group absolute z-[2] m-0 block cursor-pointer border-0 bg-transparent p-0 focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${
+                className={`plant group absolute z-[2] m-0 block cursor-pointer border-0 bg-transparent p-0 focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus ${
                   isActive ? "active" : ""
                 } ${sceneSize ? "opacity-100" : "opacity-0"}`}
                 style={itemStyle}

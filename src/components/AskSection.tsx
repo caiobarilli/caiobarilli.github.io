@@ -117,7 +117,7 @@ const MENU_HIDDEN = "hidden";
 const MENU_OPEN = `${MENU_BASE} animate-menu-in`;
 
 const OPTION_BASE =
-  "flex min-h-[44px] w-full items-center gap-3 border-0 bg-transparent px-3.5 py-[11px] text-left text-ink transition-colors hover:bg-stripe focus-visible:bg-stripe focus-visible:outline-none";
+  "flex min-h-[44px] w-full items-center gap-3 border-0 bg-transparent px-3.5 py-[11px] text-left text-ink transition-colors hover:bg-stripe focus-visible:bg-stripe focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus";
 
 export function pickRandomSuggestions(pool: string[], count: number, avoid?: string[]): string[] {
   const unique = Array.from(new Set(pool));
@@ -586,7 +586,7 @@ export function AskSection({ locale, questions, labels, contact }: Props) {
               }}
               className="mt-0 mb-3.5 flex w-full flex-col items-stretch gap-2.5 sm:flex-row"
             >
-        <div className="relative flex min-h-[52px] flex-1 items-center gap-2.5 rounded-full border border-line-strong bg-surface pr-2 pl-4 transition-colors focus-within:border-accent-line sm:pl-5">
+        <div className="relative flex min-h-[52px] flex-1 items-center gap-2.5 rounded-full border border-line-strong bg-surface pr-2 pl-4 transition-colors focus-within:border-focus has-[#ask-input:focus-visible]:outline-2 has-[#ask-input:focus-visible]:outline-offset-[3px] has-[#ask-input:focus-visible]:outline-focus sm:pl-5">
           <label htmlFor="ask-input" className="flex-none font-mono text-sm whitespace-nowrap text-accent-text select-none">
             caio@wsl:~$
           </label>

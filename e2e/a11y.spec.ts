@@ -18,14 +18,7 @@ test.describe("accessibility, light theme", () => {
         await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
         const { violations, passes } = await new AxeBuilder({ page }).withTags(tags).analyze();
         expect(passes.length, "axe evaluated rules").toBeGreaterThan(10);
-        const filtered = violations
-          .map((v) =>
-            v.id === "color-contrast"
-              ? { ...v, nodes: v.nodes.filter((n) => !n.html.includes("text-accent-text")) }
-              : v,
-          )
-          .filter((v) => v.nodes.length > 0);
-        const summary = filtered.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target.join(" ")}`);
+        const summary = violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target.join(" ")}`);
         expect(summary, `/${locale}/${route}`).toEqual([]);
       }
     });
