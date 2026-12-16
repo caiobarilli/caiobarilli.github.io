@@ -250,7 +250,7 @@ export function Header({ locale, nav, labels }: Props) {
     <header className="sticky top-0 z-20 border-b border-line bg-bg-blur backdrop-blur-md">
       <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 max-[376px]:gap-3 min-[860px]:grid min-[860px]:grid-cols-[1fr_auto_1fr] px-[clamp(20px,4vw,48px)] py-2.5">
         <Link href={`/${locale}/`} className="flex min-h-11 items-center font-mono text-[15px] font-medium min-[860px]:justify-self-start">
-          <span className="text-accent-text">~/</span>caio.barilli
+          <span className="text-accent">~/</span>caio.barilli
         </Link>
 
         <nav
@@ -306,7 +306,7 @@ export function Header({ locale, nav, labels }: Props) {
             ref={indicatorRef}
             aria-hidden="true"
             data-testid="nav-indicator"
-            className="nav-indicator pointer-events-none absolute bottom-0.5 left-0 h-0.5 w-0 bg-accent-text"
+            className="nav-indicator pointer-events-none absolute bottom-0.5 left-0 h-0.5 w-0 bg-accent"
           />
         </nav>
 
