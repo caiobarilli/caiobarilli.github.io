@@ -1,7 +1,16 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import {
   GARDEN_BREAKPOINTS,
   GARDEN_ITEMS,
@@ -10,6 +19,7 @@ import {
   GARDEN_SHELF_LAYOUT,
   type GardenBreakpoint,
 } from "@/content/garden";
+import { GARDEN_PLANT_HITBOXES } from "@/content/garden-hitboxes";
 
 export type GardenPlantMeta = {
   id: string;
@@ -48,13 +58,25 @@ type ConnectorGeom = {
   dotY: number;
 };
 
+type BalloonPhase = "idle" | "measuring" | "open" | "exiting";
+
 const FALLBACK_SHELF_ASPECT = 131 / 2200;
+const HOVER_CLOSE_DELAY_MS = 240;
+const EXIT_DESKTOP_MS = 140;
+const EXIT_MOBILE_MS = 190;
 
 function pickBreakpoint(viewportWidth: number): GardenBreakpoint {
   for (const bp of GARDEN_BREAKPOINTS) {
     if (viewportWidth >= bp.min) return bp;
   }
   return { min: 0, aspect: 1.3, scale: 1.16, shelfSpread: 1 };
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 function renderFormattedText(text: string): ReactNode[] {
@@ -79,22 +101,90 @@ function renderFormattedText(text: string): ReactNode[] {
   return parts;
 }
 
+function buildConnectorGeom(
+  cx: number,
+  cy: number,
+  r: number,
+  bLeft: number,
+  bRight: number,
+  bTop: number,
+  bBottom: number,
+): ConnectorGeom | null {
+  let x1: number;
+  let x2: number;
+  if (bLeft >= cx + r + 4) {
+    x1 = cx + r + 2;
+    x2 = bLeft;
+  } else if (bRight <= cx - r - 4) {
+    x1 = cx - r - 2;
+    x2 = bRight;
+  } else {
+    return null;
+  }
+
+  const y1 = cy;
+  const y2 = Math.max(bTop + 26, Math.min(bBottom - 26, cy));
+
+  const pad = 6;
+  const minX = Math.min(x1, x2) - pad;
+  const minY = Math.min(y1, y2) - pad;
+  const width = Math.abs(x2 - x1) + pad * 2;
+  const height = Math.abs(y2 - y1) + pad * 2;
+
+  const lx1 = x1 - minX;
+  const ly1 = y1 - minY;
+  const lx2 = x2 - minX;
+  const ly2 = y2 - minY;
+
+  let pathData: string;
+  if (Math.abs(ly2 - ly1) < 2) {
+    pathData = `M ${lx1} ${ly1} L ${lx2} ${ly2}`;
+  } else {
+    const midX = (lx1 + lx2) / 2;
+    pathData = `M ${lx1} ${ly1} L ${midX} ${ly1} L ${midX} ${ly2} L ${lx2} ${ly2}`;
+  }
+
+  return {
+    left: minX,
+    top: minY,
+    width,
+    height,
+    pathData,
+    dotX: lx2,
+    dotY: ly2,
+  };
+}
+
 export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }: Props) {
+  const uid = useId().replace(/:/g, "");
+  const balloonId = `${uid}-balloon`;
+  const balloonTitleId = `${uid}-balloon-title`;
+
   const sceneRef = useRef<HTMLDivElement>(null);
   const shelfRef = useRef<HTMLImageElement>(null);
   const balloonRef = useRef<HTMLDivElement>(null);
   const balloonBodyRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
   const closeTimerRef = useRef<number | null>(null);
   const blurTimerRef = useRef<number | null>(null);
-  const hoverableRef = useRef<boolean>(false);
+  const exitTimerRef = useRef<number | null>(null);
+  const enterRafRef = useRef<number | null>(null);
+
   const openIdRef = useRef<string | null>(null);
   const pinnedIdRef = useRef<string | null>(null);
+  const triggerIdRef = useRef<string | null>(null);
   const flipRef = useRef<boolean>(false);
+  const isMobileRef = useRef<boolean>(false);
 
   const [sceneSize, setSceneSize] = useState<SceneSize | null>(null);
   const [shelfAspect, setShelfAspect] = useState<number>(FALLBACK_SHELF_ASPECT);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [renderedId, setRenderedId] = useState<string | null>(null);
+  const [phase, setPhase] = useState<BalloonPhase>("idle");
   const [pinnedId, setPinnedId] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
   const [isMobileLayout, setIsMobileLayout] = useState<boolean>(false);
   const [balloonPos, setBalloonPos] = useState<BalloonPos | null>(null);
   const [connectorGeom, setConnectorGeom] = useState<ConnectorGeom | null>(null);
@@ -106,141 +196,155 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
     }
   }, []);
 
-  const closeBalloon = useCallback(() => {
-    clearCloseTimer();
+  const clearBlurTimer = useCallback(() => {
     if (blurTimerRef.current !== null) {
       window.clearTimeout(blurTimerRef.current);
       blurTimerRef.current = null;
     }
-    flipRef.current = false;
-    openIdRef.current = null;
-    pinnedIdRef.current = null;
-    setOpenId(null);
-    setPinnedId(null);
-    setBalloonPos(null);
-    setConnectorGeom(null);
-  }, [clearCloseTimer]);
+  }, []);
+
+  const clearExitTimer = useCallback(() => {
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+  }, []);
+
+  const clearEnterRaf = useCallback(() => {
+    if (enterRafRef.current !== null) {
+      cancelAnimationFrame(enterRafRef.current);
+      enterRafRef.current = null;
+    }
+  }, []);
+
+  const restoreFocusToTrigger = useCallback(() => {
+    const id = triggerIdRef.current;
+    if (!id) return;
+    const btn = sceneRef.current?.querySelector<HTMLButtonElement>(`button[data-plant="${id}"]`);
+    btn?.focus({ preventScroll: true });
+  }, []);
+
+  const closeBalloon = useCallback(
+    (options?: { restoreFocus?: boolean }) => {
+      clearCloseTimer();
+      clearBlurTimer();
+      clearEnterRaf();
+      clearExitTimer();
+
+      const shouldRestoreFocus = options?.restoreFocus ?? false;
+      const hadOpen = openIdRef.current !== null;
+
+      openIdRef.current = null;
+      pinnedIdRef.current = null;
+      setOpenId(null);
+      setPinnedId(null);
+
+      if (shouldRestoreFocus) {
+        restoreFocusToTrigger();
+      }
+
+      if (!hadOpen) {
+        flipRef.current = false;
+        setRenderedId(null);
+        setPhase("idle");
+        setBalloonPos(null);
+        setConnectorGeom(null);
+        return;
+      }
+
+      if (prefersReducedMotion()) {
+        flipRef.current = false;
+        setRenderedId(null);
+        setPhase("idle");
+        setBalloonPos(null);
+        setConnectorGeom(null);
+        return;
+      }
+
+      setPhase("exiting");
+      const duration = isMobileRef.current ? EXIT_MOBILE_MS : EXIT_DESKTOP_MS;
+      exitTimerRef.current = window.setTimeout(() => {
+        exitTimerRef.current = null;
+        flipRef.current = false;
+        setRenderedId(null);
+        setPhase("idle");
+        setBalloonPos(null);
+        setConnectorGeom(null);
+      }, duration);
+    },
+    [clearBlurTimer, clearCloseTimer, clearEnterRaf, clearExitTimer, restoreFocusToTrigger],
+  );
 
   const scheduleHoverClose = useCallback(() => {
     clearCloseTimer();
     closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
       if (!pinnedIdRef.current) {
         closeBalloon();
       }
-    }, 140);
+    }, HOVER_CLOSE_DELAY_MS);
   }, [clearCloseTimer, closeBalloon]);
 
   const openBalloon = useCallback(
     (id: string, pin: boolean) => {
       clearCloseTimer();
-      if (blurTimerRef.current !== null) {
-        window.clearTimeout(blurTimerRef.current);
-        blurTimerRef.current = null;
-      }
-      if (openIdRef.current !== id) {
+      clearBlurTimer();
+      clearExitTimer();
+      clearEnterRaf();
+
+      const wasOpen = openIdRef.current !== null;
+      const isSwitching = openIdRef.current !== id;
+      if (isSwitching) {
         flipRef.current = false;
       }
+
       openIdRef.current = id;
+      triggerIdRef.current = id;
       setOpenId(id);
+      setRenderedId(id);
+
       if (pin) {
         pinnedIdRef.current = id;
         setPinnedId(id);
       }
+
+      if (!wasOpen) {
+        setPhase("measuring");
+      } else {
+        setPhase("open");
+      }
     },
-    [clearCloseTimer],
+    [clearBlurTimer, clearCloseTimer, clearEnterRaf, clearExitTimer],
   );
 
-  const computeConnector = useCallback((id: string) => {
-    const sceneEl = sceneRef.current;
-    const balloonEl = balloonRef.current;
-    const mkEl = sceneEl?.querySelector<HTMLElement>(`[data-plant="${id}"] .marker`);
-    if (!sceneEl || !balloonEl || !mkEl || window.innerWidth <= 720) {
-      setConnectorGeom(null);
-      return;
-    }
-
-    const sc = sceneEl.getBoundingClientRect();
-    const mkr = mkEl.getBoundingClientRect();
-    const br = balloonEl.getBoundingClientRect();
-    const d = parseFloat(mkEl.dataset.circle ?? "22") || 22;
-    const r = d / 2;
-
-    const cx = mkr.left + mkr.width / 2 - sc.left;
-    const cy = mkr.top + mkr.height / 2 - sc.top;
-    const bLeft = br.left - sc.left;
-    const bRight = br.right - sc.left;
-    const bTop = br.top - sc.top;
-    const bBottom = br.bottom - sc.top;
-
-    let x1: number;
-    let x2: number;
-    if (bLeft >= cx + r + 4) {
-      x1 = cx + r + 2;
-      x2 = bLeft;
-    } else if (bRight <= cx - r - 4) {
-      x1 = cx - r - 2;
-      x2 = bRight;
-    } else {
-      setConnectorGeom(null);
-      return;
-    }
-
-    const y1 = cy;
-    const y2 = Math.max(bTop + 26, Math.min(bBottom - 26, cy));
-
-    const pad = 6;
-    const minX = Math.min(x1, x2) - pad;
-    const minY = Math.min(y1, y2) - pad;
-    const width = Math.abs(x2 - x1) + pad * 2;
-    const height = Math.abs(y2 - y1) + pad * 2;
-
-    const lx1 = x1 - minX;
-    const ly1 = y1 - minY;
-    const lx2 = x2 - minX;
-    const ly2 = y2 - minY;
-
-    let pathData: string;
-    if (Math.abs(ly2 - ly1) < 2) {
-      pathData = `M ${lx1} ${ly1} L ${lx2} ${ly2}`;
-    } else {
-      const midX = (lx1 + lx2) / 2;
-      pathData = `M ${lx1} ${ly1} L ${midX} ${ly1} L ${midX} ${ly2} L ${lx2} ${ly2}`;
-    }
-
-    setConnectorGeom({
-      left: minX,
-      top: minY,
-      width,
-      height,
-      pathData,
-      dotX: lx2,
-      dotY: ly2,
-    });
-  }, []);
-
-  const positionBalloon = useCallback((id: string, keepSide: boolean) => {
+  const layoutDesktopBalloon = useCallback((id: string, keepSide: boolean): boolean => {
     if (window.innerWidth <= 720) {
+      isMobileRef.current = true;
       setIsMobileLayout(true);
       setBalloonPos(null);
       setConnectorGeom(null);
-      return;
+      return false;
     }
 
+    isMobileRef.current = false;
     setIsMobileLayout(false);
+
     const sceneEl = sceneRef.current;
     const balloonEl = balloonRef.current;
-    const mkEl = sceneEl?.querySelector<HTMLElement>(`[data-plant="${id}"] .marker`);
-    if (!sceneEl || !balloonEl || !mkEl) return;
+    const mkEl = sceneEl?.querySelector<HTMLElement>(`[data-plant-visual="${id}"] .marker`);
+    if (!sceneEl || !balloonEl || !mkEl) return false;
 
     const d = parseFloat(mkEl.dataset.circle ?? "22") || 22;
+    const r = d / 2;
     const sceneRect = sceneEl.getBoundingClientRect();
     const mkRect = mkEl.getBoundingClientRect();
     const cx = mkRect.left + mkRect.width / 2 - sceneRect.left;
     const cy = mkRect.top + mkRect.height / 2 - sceneRect.top;
     const bw = balloonEl.offsetWidth;
     const bh = balloonEl.offsetHeight;
-    const gap = Math.max(26, d / 2 + 18);
+    if (bw <= 0 || bh <= 0) return false;
 
+    const gap = Math.max(26, r + 18);
     const rightSpace = sceneEl.clientWidth - (cx + gap);
     const leftSpace = cx - gap;
     const flip = keepSide ? flipRef.current : rightSpace < bw + 8 && leftSpace >= rightSpace;
@@ -269,11 +373,12 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
     }
 
     setBalloonPos({ left, top, flip });
+    setConnectorGeom(buildConnectorGeom(cx, cy, r, left, left + bw, top, top + bh));
+    return true;
   }, []);
 
+  // Measure scene dimensions & responsive breakpoint.
   useEffect(() => {
-    hoverableRef.current = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-
     const shelfEl = shelfRef.current;
     if (shelfEl?.complete && shelfEl.naturalWidth > 0) {
       setShelfAspect(shelfEl.naturalHeight / shelfEl.naturalWidth);
@@ -286,7 +391,9 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
       const width = sceneEl.clientWidth;
       if (width <= 0) return;
       const bp = pickBreakpoint(window.innerWidth);
-      setIsMobileLayout(window.innerWidth <= 720);
+      const mobile = window.innerWidth <= 720;
+      isMobileRef.current = mobile;
+      setIsMobileLayout(mobile);
       setSceneSize({
         width,
         height: width / bp.aspect,
@@ -303,18 +410,43 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
       observer.disconnect();
       window.removeEventListener("resize", measure);
       clearCloseTimer();
-      if (blurTimerRef.current !== null) {
-        window.clearTimeout(blurTimerRef.current);
-      }
+      clearBlurTimer();
+      clearExitTimer();
+      clearEnterRaf();
     };
-  }, [clearCloseTimer]);
+  }, [clearBlurTimer, clearCloseTimer, clearEnterRaf, clearExitTimer]);
 
+  // Global keyboard (Escape + mobile focus trap) and outside click handlers.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && openIdRef.current) {
-        closeBalloon();
+      if (!openIdRef.current) return;
+
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeBalloon({ restoreFocus: true });
+        return;
+      }
+
+      if (e.key === "Tab" && isMobileRef.current && balloonRef.current) {
+        const focusables = balloonRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!first || !last) return;
+        if (e.shiftKey) {
+          if (document.activeElement === first || !balloonRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !balloonRef.current.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
+
     const onDocClick = (e: MouseEvent) => {
       if (!pinnedIdRef.current || !openIdRef.current) return;
       const target = e.target as Element | null;
@@ -322,6 +454,7 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
       if (target.closest(".balloon") || target.closest(".plant:not(.decorative)")) return;
       closeBalloon();
     };
+
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("click", onDocClick);
     return () => {
@@ -330,34 +463,67 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
     };
   }, [closeBalloon]);
 
+  // Single synchronous layout pass for positioning + connector (eliminates (0,0) flash & double rAF).
   useLayoutEffect(() => {
     if (!openId) return;
+
     if (balloonBodyRef.current) {
       balloonBodyRef.current.scrollTop = 0;
     }
-    const raf1 = requestAnimationFrame(() => {
-      positionBalloon(openId, false);
-    });
-    return () => cancelAnimationFrame(raf1);
-  }, [openId, positionBalloon]);
 
-  useLayoutEffect(() => {
-    if (!openId || !sceneSize) return;
-    const raf = requestAnimationFrame(() => {
-      positionBalloon(openId, true);
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [openId, sceneSize, positionBalloon]);
-
-  useLayoutEffect(() => {
-    if (!openId || isMobileLayout || !balloonPos) {
-      return;
+    if (!isMobileRef.current) {
+      layoutDesktopBalloon(openId, false);
+    } else {
+      setBalloonPos(null);
+      setConnectorGeom(null);
     }
-    const raf = requestAnimationFrame(() => {
-      computeConnector(openId);
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [openId, isMobileLayout, balloonPos, computeConnector]);
+
+    if (phase === "measuring") {
+      clearEnterRaf();
+      enterRafRef.current = requestAnimationFrame(() => {
+        enterRafRef.current = null;
+        setPhase("open");
+      });
+    }
+  }, [openId, phase, layoutDesktopBalloon, clearEnterRaf]);
+
+  // Reposition desktop balloon on scene resize, vertical viewport resize, and scroll.
+  useEffect(() => {
+    if (!openId || isMobileLayout) return;
+
+    let rafId: number | null = null;
+    const scheduleReposition = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        if (openIdRef.current && !isMobileRef.current) {
+          layoutDesktopBalloon(openIdRef.current, true);
+        }
+      });
+    };
+
+    scheduleReposition();
+    window.addEventListener("scroll", scheduleReposition, { passive: true });
+    window.addEventListener("resize", scheduleReposition, { passive: true });
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", scheduleReposition);
+      window.removeEventListener("resize", scheduleReposition);
+    };
+  }, [openId, isMobileLayout, sceneSize, layoutDesktopBalloon]);
+
+  // Lock body scroll and move initial focus into dialog on mobile.
+  useEffect(() => {
+    if (!openId || !isMobileLayout) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeBtnRef.current?.focus({ preventScroll: true });
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [openId, isMobileLayout]);
 
   const shelfWidthPct = `${GARDEN_SHELF_LAYOUT.SHELF_W * 100}%`;
   const shelfLeftPct = `${GARDEN_SHELF_LAYOUT.SHELF_L * 100}%`;
@@ -376,7 +542,8 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
     ? Math.min(1, sceneSize.aspect / GARDEN_SHELF_LAYOUT.DESKTOP_ASPECT)
     : 1;
 
-  const activeMeta = openId ? plants[openId] : undefined;
+  const activeMeta = renderedId ? plants[renderedId] : undefined;
+  const balloonDesktopShift = balloonPos?.flip ? "6px" : "-6px";
 
   return (
     <section id="inicio">
@@ -397,6 +564,31 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
           className="garden-scene scene relative w-full overflow-visible"
           style={sceneSize ? { height: `${sceneSize.height}px` } : undefined}
         >
+          {/* Precomputed alpha-channel SVG clipPath definitions for exact plant hitboxes */}
+          <svg
+            aria-hidden="true"
+            width={0}
+            height={0}
+            className="pointer-events-none absolute h-0 w-0 overflow-hidden"
+          >
+            <defs>
+              {GARDEN_ITEMS.map((item) => {
+                if (item.decorative) return null;
+                const hitbox = GARDEN_PLANT_HITBOXES[item.id];
+                if (!hitbox) return null;
+                return (
+                  <clipPath
+                    key={item.id}
+                    id={`${uid}-hit-${item.id}`}
+                    clipPathUnits="objectBoundingBox"
+                  >
+                    <path d={hitbox.path} clipRule="evenodd" />
+                  </clipPath>
+                );
+              })}
+            </defs>
+          </svg>
+
           <Image
             ref={shelfRef}
             src={GARDEN_SHELF_IMG}
@@ -439,7 +631,7 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
 
           {GARDEN_ITEMS.map((item) => {
             if (isMobileLayout && item.hideOnMobile) return null;
-            let itemStyle: React.CSSProperties | undefined;
+            let itemStyle: CSSProperties | undefined;
             let imgWidth: number | undefined;
             let markerData:
               | {
@@ -507,26 +699,6 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
               }
             }
 
-            const isActive = openId === item.id;
-
-            const imgElement = (
-              <Image
-                src={item.img}
-                alt=""
-                width={1000}
-                height={Math.round(1000 / item.ar)}
-                draggable={false}
-                className={
-                  item.decorative
-                    ? "plant-img pointer-events-none absolute inset-0 block h-auto w-full select-none"
-                    : `plant-img pointer-events-none absolute inset-0 block h-auto w-full select-none transition-transform duration-150 ease-out group-hover:-translate-y-0.5 group-focus-visible:-translate-y-0.5 ${
-                        isActive ? "-translate-y-0.5" : ""
-                      }`
-                }
-                style={imgWidth ? { width: `${imgWidth}px`, height: "auto" } : undefined}
-              />
-            );
-
             if (item.decorative) {
               return (
                 <div
@@ -538,126 +710,193 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
                   }`}
                   style={itemStyle}
                 >
-                  {imgElement}
+                  <Image
+                    src={item.img}
+                    alt=""
+                    width={1000}
+                    height={Math.round(1000 / item.ar)}
+                    draggable={false}
+                    className="plant-img pointer-events-none absolute inset-0 block h-auto w-full select-none"
+                    style={imgWidth ? { width: `${imgWidth}px`, height: "auto" } : undefined}
+                  />
                 </div>
               );
             }
 
+            const isActive = openId === item.id;
+            const isHovered = hoveredId === item.id;
+            const isFocused = focusedId === item.id;
+            const isElevated = isActive || isHovered || isFocused;
+            const hitbox = GARDEN_PLANT_HITBOXES[item.id];
             const meta = plants[item.id];
             const label = meta ? `${meta.name} — ${meta.subtitle}` : item.id;
 
+            const buttonStyle: CSSProperties | undefined = itemStyle
+              ? {
+                  ...itemStyle,
+                  clipPath: hitbox ? `url(#${uid}-hit-${item.id})` : undefined,
+                }
+              : undefined;
+
             return (
-              <button
-                key={item.id}
-                type="button"
-                data-plant={item.id}
-                aria-label={label}
-                aria-expanded={isActive}
-                onClick={() => {
-                  if (pinnedId === item.id) {
-                    closeBalloon();
-                  } else {
-                    openBalloon(item.id, true);
-                  }
-                }}
-                onMouseEnter={() => {
-                  if (!hoverableRef.current || pinnedIdRef.current) return;
-                  openBalloon(item.id, false);
-                }}
-                onMouseLeave={() => {
-                  if (!hoverableRef.current || pinnedIdRef.current) return;
-                  scheduleHoverClose();
-                }}
-                onFocus={() => {
-                  if (pinnedIdRef.current) return;
-                  openBalloon(item.id, false);
-                }}
-                onBlur={() => {
-                  if (pinnedIdRef.current) return;
-                  if (blurTimerRef.current !== null) {
-                    window.clearTimeout(blurTimerRef.current);
-                  }
-                  blurTimerRef.current = window.setTimeout(() => {
-                    const activeEl = document.activeElement;
-                    if (
-                      activeEl &&
-                      (activeEl.closest(".balloon") || activeEl.closest(".plant"))
-                    ) {
-                      return;
-                    }
-                    if (pinnedIdRef.current) return;
-                    closeBalloon();
-                  }, 10);
-                }}
-                className={`plant group absolute z-[2] m-0 block cursor-pointer border-0 bg-transparent p-0 focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus ${
-                  isActive ? "active" : ""
-                } ${sceneSize ? "opacity-100" : "opacity-0"}`}
-                style={itemStyle}
-              >
-                {imgElement}
-                {markerData && (
-                  <span
-                    aria-hidden="true"
-                    data-circle={markerData.d}
-                    className={`garden-marker marker pointer-events-none absolute z-[3] overflow-hidden transition-opacity duration-150 ease-out ${
-                      isActive
-                        ? "opacity-100"
-                        : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+              <div key={item.id} className="contents">
+                {/* Visual layer: never clipped by the hitbox mask; marker moves together with the plant */}
+                <div
+                  aria-hidden="true"
+                  data-plant-visual={item.id}
+                  className={`plant-visual pointer-events-none absolute block ${
+                    isActive ? "is-active z-[4]" : isHovered || isFocused ? "is-hovered z-[3]" : "z-[2]"
+                  } ${sceneSize ? "opacity-100" : "opacity-0"} ${
+                    isFocused ? "rounded-md outline-2 outline-offset-4 outline-focus" : ""
+                  }`}
+                  style={itemStyle}
+                >
+                  <div
+                    className={`pointer-events-none relative h-full w-full transition-transform duration-150 ease-out ${
+                      isElevated ? "-translate-y-0.5" : ""
                     }`}
-                    style={{
-                      width: `${markerData.d}px`,
-                      height: `${markerData.d}px`,
-                      left: `${markerData.left}px`,
-                      top: `${markerData.top}px`,
-                    }}
                   >
                     <Image
-                      src={GARDEN_MARKER_IMG}
+                      src={item.img}
                       alt=""
-                      width={340}
-                      height={220}
+                      width={1000}
+                      height={Math.round(1000 / item.ar)}
                       draggable={false}
-                      className="pointer-events-none absolute max-w-none select-none"
-                      style={{
-                        width: `${markerData.mkW}px`,
-                        height: `${markerData.mkH}px`,
-                        left: `${markerData.imgLeft}px`,
-                        top: `${markerData.imgTop}px`,
-                      }}
+                      className="plant-img pointer-events-none absolute inset-0 block h-auto w-full select-none"
+                      style={imgWidth ? { width: `${imgWidth}px`, height: "auto" } : undefined}
                     />
-                  </span>
-                )}
-              </button>
+                    {markerData && (
+                      <span
+                        data-circle={markerData.d}
+                        className={`garden-marker marker pointer-events-none absolute z-[3] overflow-visible transition-opacity duration-150 ease-out ${
+                          isElevated ? "opacity-100" : "opacity-0"
+                        }`}
+                        style={{
+                          width: `${markerData.d}px`,
+                          height: `${markerData.d}px`,
+                          left: `${markerData.left}px`,
+                          top: `${markerData.top}px`,
+                        }}
+                      >
+                        <span className="pointer-events-none absolute inset-0 overflow-hidden">
+                          <Image
+                            src={GARDEN_MARKER_IMG}
+                            alt=""
+                            width={340}
+                            height={220}
+                            draggable={false}
+                            className="pointer-events-none absolute max-w-none select-none"
+                            style={{
+                              width: `${markerData.mkW}px`,
+                              height: `${markerData.mkH}px`,
+                              left: `${markerData.imgLeft}px`,
+                              top: `${markerData.imgTop}px`,
+                            }}
+                          />
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Interactive alpha-masked hitbox button: stays geometrically stable during animations */}
+                <button
+                  type="button"
+                  data-plant={item.id}
+                  aria-label={label}
+                  aria-expanded={isActive}
+                  aria-controls={isActive ? balloonId : undefined}
+                  onClick={() => {
+                    if (pinnedIdRef.current === item.id) {
+                      closeBalloon();
+                    } else {
+                      openBalloon(item.id, true);
+                    }
+                  }}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType !== "mouse") return;
+                    setHoveredId(item.id);
+                    if (isMobileRef.current || pinnedIdRef.current) return;
+                    openBalloon(item.id, false);
+                  }}
+                  onPointerLeave={(e) => {
+                    if (e.pointerType !== "mouse") return;
+                    setHoveredId((prev) => (prev === item.id ? null : prev));
+                    if (isMobileRef.current || pinnedIdRef.current) return;
+                    scheduleHoverClose();
+                  }}
+                  onFocus={(e) => {
+                    if (e.currentTarget.matches(":focus-visible")) {
+                      setFocusedId(item.id);
+                    }
+                    if (isMobileRef.current || pinnedIdRef.current) return;
+                    openBalloon(item.id, false);
+                  }}
+                  onBlur={() => {
+                    setFocusedId((prev) => (prev === item.id ? null : prev));
+                    if (pinnedIdRef.current) return;
+                    clearBlurTimer();
+                    blurTimerRef.current = window.setTimeout(() => {
+                      blurTimerRef.current = null;
+                      const activeEl = document.activeElement;
+                      if (
+                        activeEl &&
+                        (activeEl.closest(".balloon") || activeEl.closest(".plant"))
+                      ) {
+                        return;
+                      }
+                      if (pinnedIdRef.current) return;
+                      closeBalloon();
+                    }, 10);
+                  }}
+                  className={`plant absolute m-0 block cursor-pointer border-0 bg-transparent p-0 outline-none ${
+                    isActive ? "active z-[6]" : isHovered ? "z-[5]" : "z-[4]"
+                  } ${sceneSize ? "opacity-100" : "opacity-0"}`}
+                  style={buttonStyle}
+                />
+              </div>
             );
           })}
 
-          {openId && isMobileLayout && (
+          {renderedId && isMobileLayout && (
             <div
+              data-state={phase}
               className="balloon-backdrop fixed inset-0 z-[48] bg-scrim backdrop-blur-[2px]"
-              onClick={closeBalloon}
+              onClick={() => closeBalloon({ restoreFocus: true })}
             />
           )}
 
-          {openId && activeMeta && (
+          {renderedId && activeMeta && (
             <div
               ref={balloonRef}
+              id={balloonId}
               role="dialog"
-              aria-modal="false"
+              aria-modal={isMobileLayout ? "true" : "false"}
               aria-label={`${activeMeta.name} — ${activeMeta.subtitle}`}
-              onMouseEnter={() => {
-                if (hoverableRef.current) clearCloseTimer();
+              data-state={phase}
+              data-pinned={pinnedId === renderedId ? "true" : "false"}
+              onPointerEnter={(e) => {
+                if (e.pointerType === "mouse" && !isMobileRef.current) {
+                  clearCloseTimer();
+                }
               }}
-              onMouseLeave={() => {
-                if (hoverableRef.current && !pinnedIdRef.current) scheduleHoverClose();
+              onPointerLeave={(e) => {
+                if (e.pointerType === "mouse" && !isMobileRef.current && !pinnedIdRef.current) {
+                  scheduleHoverClose();
+                }
               }}
               className={
                 isMobileLayout
-                  ? "balloon is-mobile fixed inset-x-3.5 bottom-3.5 top-auto z-50 flex max-h-[calc(100dvh-84px)] w-auto max-w-none cursor-default flex-col overflow-hidden rounded-[14px] border border-line-strong bg-bg text-ink shadow-xl"
-                  : "balloon absolute z-[25] flex max-h-[min(520px,calc(100vh-96px))] w-[min(460px,calc(100vw-48px))] cursor-default flex-col overflow-hidden rounded-xl border border-line-strong bg-bg text-ink shadow-xl"
+                  ? "balloon balloon-mobile is-mobile fixed inset-x-3.5 bottom-[max(0.875rem,env(safe-area-inset-bottom))] top-auto z-50 flex max-h-[calc(100dvh-84px)] w-auto max-w-none cursor-default flex-col overflow-hidden rounded-[14px] border border-line-strong bg-bg text-ink shadow-xl"
+                  : "balloon balloon-desktop absolute z-[19] flex max-h-[min(520px,calc(100vh-96px))] w-[min(460px,calc(100vw-48px))] cursor-default flex-col overflow-hidden rounded-xl border border-line-strong bg-bg text-ink shadow-xl"
               }
               style={
                 !isMobileLayout && balloonPos
-                  ? { left: `${balloonPos.left}px`, top: `${balloonPos.top}px` }
+                  ? ({
+                      left: `${balloonPos.left}px`,
+                      top: `${balloonPos.top}px`,
+                      "--balloon-shift-x": balloonDesktopShift,
+                    } as CSSProperties)
                   : undefined
               }
             >
@@ -667,7 +906,10 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
               >
                 <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-bg-blur px-[18px] pt-4 pb-[13px] backdrop-blur-md">
                   <div className="min-w-0">
-                    <h2 className="m-0 text-[18px] leading-[1.2] font-[650] tracking-[-0.015em] text-ink">
+                    <h2
+                      id={balloonTitleId}
+                      className="m-0 text-[18px] leading-[1.2] font-[650] tracking-[-0.015em] text-ink"
+                    >
                       {activeMeta.name}
                     </h2>
                     <div className="mt-1 text-[12.5px] leading-[1.35] font-medium text-accent-text">
@@ -675,9 +917,10 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
                     </div>
                   </div>
                   <button
+                    ref={closeBtnRef}
                     type="button"
                     aria-label={closeBalloonLabel}
-                    onClick={closeBalloon}
+                    onClick={() => closeBalloon({ restoreFocus: true })}
                     className="-mt-1 -mr-1.5 flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-xl leading-none text-muted transition-colors hover:bg-ink/5 hover:text-ink"
                   >
                     ×
@@ -694,9 +937,10 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
             </div>
           )}
 
-          {openId && !isMobileLayout && balloonPos && connectorGeom && (
+          {renderedId && !isMobileLayout && balloonPos && connectorGeom && (
             <svg
-              className="connector pointer-events-none absolute z-[24] overflow-visible"
+              data-state={phase}
+              className="connector garden-connector pointer-events-none absolute z-[18] overflow-visible"
               aria-hidden="true"
               width={connectorGeom.width}
               height={connectorGeom.height}

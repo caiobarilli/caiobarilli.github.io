@@ -138,11 +138,157 @@ test.describe("home", () => {
     const dialog = page.getByRole("dialog", { name: "Lavanda — PHP" });
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveClass(/is-mobile/);
+    await expect(dialog).toHaveAttribute("aria-modal", "true");
+    await expect(dialog).toHaveAttribute("data-state", "open");
     const box = await dialog.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.y + box!.height).toBeGreaterThanOrEqual(690);
     await page.locator(".balloon-backdrop").click({ position: { x: 10, y: 10 } });
     await expect(dialog).toHaveCount(0);
+  });
+
+  test("plant hitboxes use alpha clip-path masks so transparent corners do not capture hover and adjacent plants stay distinct", async ({ page, isMobile }) => {
+    test.skip(isMobile, "desktop mouse hover test");
+    await page.goto("/pt-br/");
+
+    const buttons = page.locator(".scene button[data-plant]");
+    await expect(buttons).toHaveCount(14);
+
+    // Every interactive plant button has a valid SVG clip-path reference.
+    const clipInfo = await buttons.evaluateAll((els) =>
+      els.map((el) => {
+        const clip = getComputedStyle(el).clipPath;
+        const match = clip.match(/url\(["']?#([^"')]+)["']?\)/);
+        const clipId = match?.[1];
+        return {
+          id: el.getAttribute("data-plant"),
+          clip,
+          hasDef: clipId ? Boolean(document.getElementById(clipId)) : false,
+        };
+      }),
+    );
+    for (const info of clipInfo) {
+      expect(info.hasDef, `clipPath def for ${info.id}: ${info.clip}`).toBe(true);
+    }
+
+    // Transparent top-left corner of lavanda must not hit the button or open the modal.
+    const lavanda = page.locator('button[data-plant="lavanda"]');
+    const lavBox = await lavanda.boundingBox();
+    expect(lavBox).not.toBeNull();
+    const cornerHit = await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.getAttribute("data-plant") ?? null,
+      { x: lavBox!.x + 3, y: lavBox!.y + 3 },
+    );
+    expect(cornerHit).not.toBe("lavanda");
+    await page.mouse.move(lavBox!.x + 3, lavBox!.y + 3);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // Adjacent bottom-shelf plants with large transparent margins (oregano & salvia)
+    // must keep distinct hitboxes and each open its own modal when hovering its opaque area.
+    const oregano = page.locator('button[data-plant="oregano"]');
+    const salvia = page.locator('button[data-plant="salvia"]');
+    const oreganoBox = await oregano.boundingBox();
+    const salviaBox = await salvia.boundingBox();
+    expect(oreganoBox).not.toBeNull();
+    expect(salviaBox).not.toBeNull();
+
+    const oreganoPt = { x: oreganoBox!.x + oreganoBox!.width * 0.51, y: oreganoBox!.y + oreganoBox!.height * 0.41 };
+    const salviaPt = { x: salviaBox!.x + salviaBox!.width * 0.61, y: salviaBox!.y + salviaBox!.height * 0.43 };
+
+    expect(
+      await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.getAttribute("data-plant") ?? null, oreganoPt),
+    ).toBe("oregano");
+    expect(
+      await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.getAttribute("data-plant") ?? null, salviaPt),
+    ).toBe("salvia");
+
+    await page.mouse.move(oreganoPt.x, oreganoPt.y);
+    const oreganoDialog = page.getByRole("dialog", { name: /^Orégano — / });
+    await expect(oreganoDialog).toBeVisible();
+    await expect(oreganoDialog).toHaveAttribute("data-state", "open");
+    await expect(oreganoDialog).toHaveAttribute("data-pinned", "false");
+
+    // Move away so the oregano balloon closes cleanly, then hover salvia.
+    await page.mouse.move(10, 10);
+    await expect(oreganoDialog).toHaveCount(0);
+
+    await page.mouse.move(salviaPt.x, salviaPt.y);
+    const salviaDialog = page.getByRole("dialog", { name: /^Sálvia — / });
+    await expect(salviaDialog).toBeVisible();
+    await expect(salviaDialog).toHaveAttribute("data-state", "open");
+  });
+
+  test("hover keeps hitbox stable, moves marker with plant, click pins modal, hover keeps pin, and clicking another plant switches pin", async ({ page, isMobile }) => {
+    test.skip(isMobile, "desktop mouse interaction test");
+    await page.goto("/pt-br/");
+
+    const lavanda = page.locator('button[data-plant="lavanda"]');
+    const girassol = page.locator('button[data-plant="girassol"]');
+    const boxBefore = await lavanda.boundingBox();
+    expect(boxBefore).not.toBeNull();
+
+    // Hover over opaque center of lavanda.
+    await page.mouse.move(boxBefore!.x + boxBefore!.width * 0.52, boxBefore!.y + boxBefore!.height * 0.55);
+    const lavDialog = page.getByRole("dialog", { name: "Lavanda — PHP" });
+    await expect(lavDialog).toBeVisible();
+    await expect(lavDialog).toHaveAttribute("data-state", "open");
+    await expect(lavDialog).toHaveAttribute("data-pinned", "false");
+
+    // Hitbox stays geometrically stable while the visual layer + marker translate together.
+    const boxDuringHover = await lavanda.boundingBox();
+    expect(boxDuringHover).toEqual(boxBefore);
+    const markerInsideTranslatedWrapper = await page.evaluate(() => {
+      const visual = document.querySelector('[data-plant-visual="lavanda"]');
+      const marker = visual?.querySelector(".marker");
+      const img = visual?.querySelector("img.plant-img");
+      return Boolean(marker && img && marker.parentElement === img.parentElement);
+    });
+    expect(markerInsideTranslatedWrapper).toBe(true);
+
+    // Click pins lavanda.
+    await page.mouse.click(boxBefore!.x + boxBefore!.width * 0.52, boxBefore!.y + boxBefore!.height * 0.55);
+    await expect(lavDialog).toHaveAttribute("data-pinned", "true");
+
+    // Hovering another plant keeps the pinned modal open.
+    const bromelia = page.locator('button[data-plant="bromelia"]');
+    const bromBox = await bromelia.boundingBox();
+    expect(bromBox).not.toBeNull();
+    await page.mouse.move(bromBox!.x + bromBox!.width * 0.45, bromBox!.y + bromBox!.height * 0.31);
+    await expect(lavDialog).toBeVisible();
+    await expect(lavDialog).toHaveAttribute("data-pinned", "true");
+
+    // Clicking another plant switches the pinned modal.
+    await page.mouse.click(bromBox!.x + bromBox!.width * 0.45, bromBox!.y + bromBox!.height * 0.31);
+    const bromDialog = page.getByRole("dialog", { name: /^Bromélia — / });
+    await expect(bromDialog).toBeVisible();
+    await expect(bromDialog).toHaveAttribute("data-pinned", "true");
+    await expect(lavDialog).toHaveCount(0);
+
+    // Escape closes and restores focus to the trigger plant.
+    await page.keyboard.press("Escape");
+    await expect(bromDialog).toHaveCount(0);
+    await expect(bromelia).toBeFocused();
+    await expect(girassol).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("narrow desktop viewport (<= 720px) ignores mouse hover so bottom-sheet does not flicker", async ({ page, isMobile }) => {
+    test.skip(isMobile, "desktop narrow viewport test");
+    await page.setViewportSize({ width: 640, height: 720 });
+    await page.goto("/pt-br/");
+
+    const lavanda = page.locator('button[data-plant="lavanda"]');
+    const box = await lavanda.boundingBox();
+    expect(box).not.toBeNull();
+
+    await page.mouse.move(box!.x + box!.width * 0.52, box!.y + box!.height * 0.55);
+    await page.waitForTimeout(220);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.mouse.click(box!.x + box!.width * 0.52, box!.y + box!.height * 0.55);
+    const dialog = page.getByRole("dialog", { name: "Lavanda — PHP" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveClass(/is-mobile/);
+    await expect(dialog).toHaveAttribute("aria-modal", "true");
   });
 
   test("the contact page links each language to its own résumé PDF, above the e-mail row and only once", async ({ page, request }) => {
