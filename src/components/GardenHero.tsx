@@ -20,6 +20,12 @@ import {
   type GardenBreakpoint,
 } from "@/content/garden";
 import { GARDEN_PLANT_HITBOXES } from "@/content/garden-hitboxes";
+import {
+  disableGardenAudio,
+  playGardenPlantClose,
+  playGardenPlantHover,
+  playGardenPlantOpen,
+} from "@/lib/audio/controller";
 
 export type GardenPlantMeta = {
   id: string;
@@ -233,11 +239,16 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
 
       const shouldRestoreFocus = options?.restoreFocus ?? false;
       const hadOpen = openIdRef.current !== null;
+      const wasPinned = pinnedIdRef.current !== null;
 
       openIdRef.current = null;
       pinnedIdRef.current = null;
       setOpenId(null);
       setPinnedId(null);
+
+      if (hadOpen && (wasPinned || shouldRestoreFocus)) {
+        playGardenPlantClose();
+      }
 
       if (shouldRestoreFocus) {
         restoreFocusToTrigger();
@@ -306,6 +317,7 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
       if (pin) {
         pinnedIdRef.current = id;
         setPinnedId(id);
+        playGardenPlantOpen();
       }
 
       if (!wasOpen) {
@@ -413,6 +425,7 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
       clearBlurTimer();
       clearExitTimer();
       clearEnterRaf();
+      disableGardenAudio();
     };
   }, [clearBlurTimer, clearCloseTimer, clearEnterRaf, clearExitTimer]);
 
@@ -816,7 +829,9 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
                   onPointerEnter={(e) => {
                     if (e.pointerType !== "mouse") return;
                     setHoveredId(item.id);
-                    if (isMobileRef.current || pinnedIdRef.current) return;
+                    if (isMobileRef.current) return;
+                    playGardenPlantHover();
+                    if (pinnedIdRef.current) return;
                     openBalloon(item.id, false);
                   }}
                   onPointerLeave={(e) => {
