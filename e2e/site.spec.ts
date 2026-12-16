@@ -539,22 +539,88 @@ test.describe("header", () => {
     await expectUnder(experienceLink);
   });
 
-  test("theme and audio toggles are hidden while the PT/EN language switcher remains visible", async ({ page, isMobile }) => {
+  test("theme toggle stays hidden while home-only garden audio toggle and PT/EN switcher work", async ({ page, isMobile }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+
     for (const localeCase of [
-      { path: "/en/", themeLabel: "Switch theme", audioLabel: "Enable audio", menuLabel: "Menu" },
-      { path: "/pt-br/", themeLabel: "Trocar tema", audioLabel: "Ativar áudio", menuLabel: "Menu" },
+      { path: "/en/", projectsPath: "/en/projects/", themeLabel: "Switch theme", audioEnable: "Enable audio", audioDisable: "Disable audio", menuLabel: "Menu" },
+      { path: "/pt-br/", projectsPath: "/pt-br/projects/", themeLabel: "Trocar tema", audioEnable: "Ativar áudio", audioDisable: "Desativar áudio", menuLabel: "Menu" },
     ]) {
       await page.goto(localeCase.path);
       await expect(page.getByRole("button", { name: localeCase.themeLabel })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: localeCase.audioLabel })).toHaveCount(0);
       await expect(page.locator("header").getByText("EN", { exact: true })).toBeVisible();
       await expect(page.locator("header").getByText("PT", { exact: true })).toBeVisible();
+
+      let audioBtn = page.locator("header > div").getByRole("button", { name: localeCase.audioEnable });
       if (isMobile) {
-        await page.getByRole("button", { name: localeCase.menuLabel }).click();
-        await expect(page.locator("#mobile-nav").getByRole("button", { name: localeCase.themeLabel })).toHaveCount(0);
-        await expect(page.locator("#mobile-nav").getByRole("button", { name: localeCase.audioLabel })).toHaveCount(0);
+        const visibleInBar = await audioBtn.isVisible().catch(() => false);
+        if (!visibleInBar) {
+          await page.getByRole("button", { name: localeCase.menuLabel }).click();
+          await expect(page.locator("#mobile-nav").getByRole("button", { name: localeCase.themeLabel })).toHaveCount(0);
+          audioBtn = page.locator("#mobile-nav").getByRole("button", { name: localeCase.audioEnable });
+        }
       }
+
+      await expect(audioBtn).toBeVisible();
+      await expect(audioBtn).toHaveAttribute("aria-pressed", "false");
+      const box = await audioBtn.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.width).toBeGreaterThanOrEqual(44);
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+
+      await audioBtn.click();
+      const activeAudioBtn = isMobile && (await page.locator("#mobile-nav").isVisible().catch(() => false))
+        ? page.locator("#mobile-nav").getByRole("button", { name: localeCase.audioDisable })
+        : page.locator("header > div").getByRole("button", { name: localeCase.audioDisable });
+      await expect(activeAudioBtn).toBeVisible();
+      await expect(activeAudioBtn).toHaveAttribute("aria-pressed", "true");
+
+      await activeAudioBtn.click();
+      await expect(audioBtn).toHaveAttribute("aria-pressed", "false");
+
+      // Outside the Home page, audio toggle is hidden (playback restricted to Portfolio Garden).
+      await page.goto(localeCase.projectsPath);
+      await expect(page.getByRole("button", { name: localeCase.audioEnable })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: localeCase.audioDisable })).toHaveCount(0);
     }
+
+    expect(errors).toEqual([]);
+  });
+
+  test("audio volume popover opens on desktop hover and keyboard focus, updates percentage live, and persists volume while keeping audio off by default", async ({ page, isMobile }) => {
+    test.skip(isMobile, "desktop hover and keyboard popover test");
+    await page.goto("/pt-br/");
+
+    const audioBtn = page.locator("header > div").getByRole("button", { name: "Ativar áudio" });
+    await expect(audioBtn).toBeVisible();
+    await expect(page.getByTestId("audio-volume-popover")).toHaveCount(0);
+
+    // Mouse-over reveals the minimalist volume popover with live percentage.
+    await audioBtn.hover();
+    const popover = page.getByTestId("audio-volume-popover");
+    await expect(popover).toBeVisible();
+    const slider = popover.getByRole("slider");
+    const pct = popover.getByTestId("audio-volume-value");
+    await expect(pct).toHaveText("75%");
+
+    // Adjust slider to 35% and verify real-time update + localStorage persistence.
+    await slider.fill("35");
+    await expect(pct).toHaveText("35%");
+    expect(await page.evaluate(() => localStorage.getItem("cb-garden-volume"))).toBe("35");
+
+    // Escape closes popover and returns focus to audio button.
+    await slider.focus();
+    await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+    await expect(audioBtn).toBeFocused();
+
+    // Reloading preserves saved volume while keeping audio off by default.
+    await page.reload();
+    const reloadedBtn = page.locator("header > div").getByRole("button", { name: "Ativar áudio" });
+    await expect(reloadedBtn).toHaveAttribute("aria-pressed", "false");
+    await reloadedBtn.focus();
+    await expect(page.getByTestId("audio-volume-value")).toHaveText("35%");
   });
 });
 
@@ -574,15 +640,15 @@ test.describe("narrow header", () => {
   });
 
   for (const width of [320, 360, 375]) {
-    test(`at ${width}px theme and audio buttons stay hidden in header and mobile menu`, async ({ page, isMobile }) => {
+    test(`at ${width}px theme stays hidden and audio moves cleanly into the mobile menu`, async ({ page, isMobile }) => {
       test.skip(!isMobile, "phone layout");
       await page.setViewportSize({ width, height: 700 });
       await page.goto("/en/");
       await expect(page.locator("header > div").getByRole("button", { name: "Switch theme" })).toHaveCount(0);
-      await expect(page.locator("header > div").getByRole("button", { name: "Enable audio" })).toHaveCount(0);
+      await expect(page.locator("header > div").getByRole("button", { name: "Enable audio" })).toBeHidden();
       await page.getByRole("button", { name: "Menu" }).click();
       await expect(page.locator("#mobile-nav").getByRole("button", { name: "Switch theme" })).toHaveCount(0);
-      await expect(page.locator("#mobile-nav").getByRole("button", { name: "Enable audio" })).toHaveCount(0);
+      await expect(page.locator("#mobile-nav").getByRole("button", { name: "Enable audio" })).toBeVisible();
     });
   }
 

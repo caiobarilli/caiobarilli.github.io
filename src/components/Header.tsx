@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Locale } from "@/content/types";
+import { disableGardenAudio, useGardenAudio } from "@/lib/audio/controller";
 import { DARK_MODE_ENABLED, THEME_KEY } from "./ThemeScript";
 
-/** Temporarily hidden in the header while preserving implementations for future reactivation. */
+/** Theme toggle stays hidden; procedural garden audio is enabled on the Home page. */
 const SHOW_THEME_TOGGLE = DARK_MODE_ENABLED;
-const SHOW_AUDIO_TOGGLE = false;
+const SHOW_AUDIO_TOGGLE = true;
 
 export type NavItem = { key: string; label: string; href: string };
 
@@ -16,11 +17,6 @@ type Props = {
   locale: Locale;
   nav: NavItem[];
   labels: { theme: string; menu: string; lang: string; audioEnable: string; audioDisable: string };
-};
-
-type AudioRig = {
-  ctx: AudioContext;
-  master: GainNode;
 };
 
 const otherLocale = (locale: Locale): Locale => (locale === "en" ? "pt-br" : "en");
@@ -51,54 +47,210 @@ function ThemeButton({ label, className = "" }: { label: string; className?: str
   );
 }
 
-function AudioButton({
+function AudioControl({
   audioOn,
+  loading,
+  volume,
   label,
   onToggle,
+  onVolumeChange,
+  placement = "popover",
   className = "",
 }: {
   audioOn: boolean;
+  loading: boolean;
+  volume: number;
   label: string;
   onToggle: () => void;
+  onVolumeChange: (next: number) => void;
+  placement?: "popover" | "inline";
   className?: string;
 }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={audioOn}
-      aria-label={label}
-      title={label}
-      onClick={onToggle}
-      className={`size-11 items-center justify-center rounded-full border border-line-strong text-muted transition-colors hover:text-ink ${
-        audioOn ? "text-ink" : ""
-      } ${className}`}
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const lastPointerTypeRef = useRef<string>("mouse");
+  const suppressFocusOpenRef = useRef(false);
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleClose = useCallback(() => {
+    clearCloseTimer();
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setOpen(false);
+    }, 220);
+  }, [clearCloseTimer]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocPointerDown = (e: PointerEvent) => {
+      const wrap = wrapRef.current;
+      if (wrap && e.target instanceof Node && !wrap.contains(e.target)) {
+        clearCloseTimer();
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        clearCloseTimer();
+        setOpen(false);
+        suppressFocusOpenRef.current = true;
+        btnRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onDocPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onDocPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, clearCloseTimer]);
+
+  useEffect(() => clearCloseTimer, [clearCloseTimer]);
+
+  const sliderStyle = { "--vol": `${volume}%` } as CSSProperties;
+
+  const sliderPill = (
+    <div
+      data-testid="audio-volume-popover"
+      className={
+        placement === "popover"
+          ? "animate-menu-in absolute top-[calc(100%+8px)] right-0 z-30 flex h-11 items-center gap-2.5 rounded-full border border-line-strong bg-bg-blur px-3.5 shadow-lg backdrop-blur-md"
+          : "animate-menu-in flex h-11 items-center gap-2.5 rounded-full border border-line-strong bg-surface px-3.5"
+      }
     >
-      {audioOn ? (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-        </svg>
-      ) : (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-          <line x1="23" y1="9" x2="17" y2="15" />
-          <line x1="17" y1="9" x2="23" y2="15" />
-        </svg>
-      )}
-    </button>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={1}
+        value={volume}
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={volume}
+        aria-valuetext={`${volume}%`}
+        onChange={(e) => onVolumeChange(Number(e.currentTarget.value))}
+        style={sliderStyle}
+        className="audio-slider w-[92px]"
+      />
+      <span
+        data-testid="audio-volume-value"
+        className="w-[3.4ch] select-none text-right font-mono text-xs tabular-nums text-muted"
+      >
+        {volume}%
+      </span>
+    </div>
+  );
+
+  return (
+    <div
+      ref={wrapRef}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "mouse") return;
+        clearCloseTimer();
+        setOpen(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== "mouse") return;
+        scheduleClose();
+      }}
+      onFocus={() => {
+        if (suppressFocusOpenRef.current) {
+          suppressFocusOpenRef.current = false;
+          return;
+        }
+        clearCloseTimer();
+        setOpen(true);
+      }}
+      onBlur={(e) => {
+        const wrap = wrapRef.current;
+        if (wrap && e.relatedTarget instanceof Node && wrap.contains(e.relatedTarget)) {
+          return;
+        }
+        clearCloseTimer();
+        setOpen(false);
+      }}
+      className={`relative items-center gap-2 ${className}`}
+    >
+      <button
+        ref={btnRef}
+        type="button"
+        aria-pressed={audioOn}
+        aria-busy={loading || undefined}
+        aria-label={label}
+        title={label}
+        onPointerDown={(e) => {
+          lastPointerTypeRef.current = e.pointerType;
+        }}
+        onClick={() => {
+          const willEnable = !audioOn && !loading;
+          onToggle();
+          if (lastPointerTypeRef.current !== "mouse") {
+            setOpen(willEnable);
+          }
+        }}
+        className={`flex size-11 cursor-pointer items-center justify-center rounded-full border transition-colors hover:text-ink ${
+          audioOn ? "border-accent-line text-ink" : "border-line-strong text-muted"
+        }`}
+      >
+        {loading ? (
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            aria-hidden="true"
+            className="animate-spin text-accent-text"
+          >
+            <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+          </svg>
+        ) : audioOn ? (
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+        ) : (
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <line x1="23" y1="9" x2="17" y2="15" />
+            <line x1="17" y1="9" x2="23" y2="15" />
+          </svg>
+        )}
+      </button>
+      {open && sliderPill}
+    </div>
   );
 }
 
 export function Header({ locale, nav, labels }: Props) {
   const pathname = usePathname() ?? `/${locale}/`;
   const [menuOpen, setMenuOpen] = useState(false);
-  const [audioOn, setAudioOn] = useState(false);
-  const audioRef = useRef<AudioRig | null>(null);
+  const {
+    enabled: audioOn,
+    initializing: audioLoading,
+    volume: audioVolume,
+    toggle: toggleAudio,
+    setVolume: setAudioVolume,
+  } = useGardenAudio();
   const navRef = useRef<HTMLElement | null>(null);
   const indicatorRef = useRef<HTMLSpanElement | null>(null);
   const targetRef = useRef<HTMLAnchorElement | null>(null);
   const hasMountedRef = useRef(false);
+
+  const isHome = pathname === `/${locale}/` || pathname === `/${locale}`;
+  const showAudioToggle = SHOW_AUDIO_TOGGLE && isHome;
 
   const isActive = (href: string) =>
     href === `/${locale}/` ? pathname === href : pathname.startsWith(href);
@@ -184,57 +336,10 @@ export function Header({ locale, nav, labels }: Props) {
   }, [syncIndicator]);
 
   useEffect(() => {
-    return () => {
-      const rig = audioRef.current;
-      audioRef.current = null;
-      if (rig) {
-        rig.ctx.close().catch(() => {});
-      }
-    };
-  }, []);
-
-  const toggleAudio = useCallback(() => {
-    setAudioOn((prev) => {
-      const next = !prev;
-      let rig = audioRef.current;
-      if (!rig) {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (!AudioCtx) return next;
-        const ctx = new AudioCtx();
-        const master = ctx.createGain();
-        master.gain.value = 0;
-        master.connect(ctx.destination);
-        [110, 164.81].forEach((freq, i) => {
-          const osc = ctx.createOscillator();
-          osc.type = "sine";
-          osc.frequency.value = freq;
-          const gain = ctx.createGain();
-          gain.gain.value = i === 0 ? 0.6 : 0.35;
-          const lfo = ctx.createOscillator();
-          lfo.frequency.value = 0.07 + i * 0.05;
-          const lfoGain = ctx.createGain();
-          lfoGain.gain.value = 0.25;
-          lfo.connect(lfoGain);
-          lfoGain.connect(gain.gain);
-          osc.connect(gain);
-          gain.connect(master);
-          osc.start();
-          lfo.start();
-        });
-        rig = { ctx, master };
-        audioRef.current = rig;
-      }
-      if (rig.ctx.state === "suspended") {
-        rig.ctx.resume().catch(() => {});
-      }
-      const now = rig.ctx.currentTime;
-      rig.master.gain.cancelScheduledValues(now);
-      rig.master.gain.linearRampToValueAtTime(next ? 0.02 : 0, now + (next ? 1.2 : 0.5));
-      return next;
-    });
-  }, []);
+    if (!isHome) {
+      disableGardenAudio();
+    }
+  }, [isHome]);
 
   const audioLabel = audioOn ? labels.audioDisable : labels.audioEnable;
 
@@ -327,11 +432,15 @@ export function Header({ locale, nav, labels }: Props) {
 
           {/* Under 360px there is no room for it here: it moves into the mobile menu. */}
           {SHOW_THEME_TOGGLE && <ThemeButton label={labels.theme} className="max-[374px]:hidden" />}
-          {SHOW_AUDIO_TOGGLE && (
-            <AudioButton
+          {showAudioToggle && (
+            <AudioControl
               audioOn={audioOn}
+              loading={audioLoading}
+              volume={audioVolume}
               label={audioLabel}
               onToggle={toggleAudio}
+              onVolumeChange={setAudioVolume}
+              placement="popover"
               className="max-[419px]:hidden min-[420px]:flex"
             />
           )}
@@ -367,10 +476,21 @@ export function Header({ locale, nav, labels }: Props) {
               </Link>
             );
           })}
-          {(SHOW_THEME_TOGGLE || SHOW_AUDIO_TOGGLE) && (
+          {(SHOW_THEME_TOGGLE || showAudioToggle) && (
             <div className="flex items-center gap-3 pt-4 min-[420px]:hidden">
               {SHOW_THEME_TOGGLE && <ThemeButton label={labels.theme} className="min-[375px]:hidden" />}
-              {SHOW_AUDIO_TOGGLE && <AudioButton audioOn={audioOn} label={audioLabel} onToggle={toggleAudio} className="flex" />}
+              {showAudioToggle && (
+                <AudioControl
+                  audioOn={audioOn}
+                  loading={audioLoading}
+                  volume={audioVolume}
+                  label={audioLabel}
+                  onToggle={toggleAudio}
+                  onVolumeChange={setAudioVolume}
+                  placement="inline"
+                  className="flex"
+                />
+              )}
             </div>
           )}
         </nav>
