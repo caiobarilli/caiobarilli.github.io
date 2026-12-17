@@ -70,18 +70,20 @@ export type ResumeTabletLabels = {
 
 type Props = {
   open: boolean;
-  onClose: () => void;
+  openSeq: number;
+  onClose: (seq: number) => void;
   data: ResumeTabletData;
   labels: ResumeTabletLabels;
 };
 
 const TAB_ORDER: readonly ResumeTabId[] = ["summary", "experience", "education"];
 
-export function ResumeTabletDialog({ open, onClose, data, labels }: Props) {
+export function ResumeTabletDialog({ open, openSeq, onClose, data, labels }: Props) {
   const uid = useId().replace(/:/g, "");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const activeSeqRef = useRef<number>(0);
   const tabRefs = useRef<Record<ResumeTabId, HTMLButtonElement | null>>({
     summary: null,
     experience: null,
@@ -90,11 +92,21 @@ export function ResumeTabletDialog({ open, onClose, data, labels }: Props) {
 
   const [activeTab, setActiveTab] = useState<ResumeTabId>("summary");
 
+  const closeDialog = () => {
+    const seq = activeSeqRef.current;
+    const el = dialogRef.current;
+    if (el?.open) {
+      el.close();
+    }
+    onClose(seq);
+  };
+
   useEffect(() => {
     const el = dialogRef.current;
     if (!el) return;
 
     if (open) {
+      activeSeqRef.current = openSeq;
       if (!el.open) {
         el.showModal();
       }
@@ -108,16 +120,28 @@ export function ResumeTabletDialog({ open, onClose, data, labels }: Props) {
     } else if (el.open) {
       el.close();
     }
-  }, [open]);
+  }, [open, openSeq]);
 
   useEffect(() => {
     const el = dialogRef.current;
     if (!el) return;
-    const handleClose = () => {
-      onClose();
+    const handleCancel = (e: Event) => {
+      e.preventDefault();
+      const seq = activeSeqRef.current;
+      if (el.open) {
+        el.close();
+      }
+      onClose(seq);
     };
+    const handleClose = () => {
+      if (!el.open) {
+        onClose(activeSeqRef.current);
+      }
+    };
+    el.addEventListener("cancel", handleCancel);
     el.addEventListener("close", handleClose);
     return () => {
+      el.removeEventListener("cancel", handleCancel);
       el.removeEventListener("close", handleClose);
     };
   }, [onClose]);
@@ -163,7 +187,7 @@ export function ResumeTabletDialog({ open, onClose, data, labels }: Props) {
       data-testid="resume-tablet-dialog"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          dialogRef.current?.close();
+          closeDialog();
         }
       }}
       className="tablet-dialog m-auto max-h-none max-w-none overflow-visible bg-transparent p-2.5 text-ink sm:p-5"
@@ -195,7 +219,7 @@ export function ResumeTabletDialog({ open, onClose, data, labels }: Props) {
                 ref={closeBtnRef}
                 type="button"
                 aria-label={labels.close}
-                onClick={() => dialogRef.current?.close()}
+                onClick={closeDialog}
                 className="-mt-1 -mr-1.5 flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent text-xl leading-none text-muted transition-colors hover:border-line hover:bg-bg hover:text-ink"
               >
                 ×

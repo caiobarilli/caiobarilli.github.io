@@ -215,7 +215,13 @@ export function GardenHero({
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  const [tabletOpen, setTabletOpen] = useState<boolean>(false);
+  const [tabletSession, setTabletSession] = useState<{ open: boolean; seq: number }>({
+    open: false,
+    seq: 0,
+  });
+  const tabletNextSeqRef = useRef<number>(0);
+  const tabletActiveSeqRef = useRef<number>(0);
+  const tabletOpen = tabletSession.open;
   const [isMobileLayout, setIsMobileLayout] = useState<boolean>(false);
   const [balloonPos, setBalloonPos] = useState<BalloonPos | null>(null);
   const [connectorGeom, setConnectorGeom] = useState<ConnectorGeom | null>(null);
@@ -460,19 +466,21 @@ export function GardenHero({
         closeBalloon({ restoreFocus: false });
       }
       tabletTriggerRef.current = triggerEl;
+      const nextSeq = tabletNextSeqRef.current + 1;
+      tabletNextSeqRef.current = nextSeq;
+      tabletActiveSeqRef.current = nextSeq;
       playGardenPlantOpen();
-      setTabletOpen(true);
+      setTabletSession({ open: true, seq: nextSeq });
     },
     [closeBalloon],
   );
 
-  const handleTabletClose = useCallback(() => {
-    setTabletOpen((wasOpen) => {
-      if (wasOpen) {
-        playGardenPlantClose();
-      }
-      return false;
-    });
+  const handleTabletClose = useCallback((closedSeq: number) => {
+    // Ignore stale async `close` events from already-closed or superseded open sessions.
+    if (closedSeq === 0 || tabletActiveSeqRef.current !== closedSeq) return;
+    tabletActiveSeqRef.current = 0;
+    playGardenPlantClose();
+    setTabletSession((prev) => (prev.open && prev.seq === closedSeq ? { open: false, seq: prev.seq } : prev));
     const triggerEl = tabletTriggerRef.current;
     if (triggerEl && triggerEl.isConnected) {
       triggerEl.focus({ preventScroll: true });
@@ -1191,7 +1199,8 @@ export function GardenHero({
       </div>
 
       <ResumeTabletDialog
-        open={tabletOpen}
+        open={tabletSession.open}
+        openSeq={tabletSession.seq}
         onClose={handleTabletClose}
         data={resume}
         labels={tabletLabels}
