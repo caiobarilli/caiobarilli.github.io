@@ -73,6 +73,10 @@ export default async function LocaleLayout({
             lang: str(locale, "lang"),
             audioEnable: str(locale, "audioEnable"),
             audioDisable: str(locale, "audioDisable"),
+            animationsEnable: str(locale, "animationsEnable"),
+            animationsDisable: str(locale, "animationsDisable"),
+            animationsLoading: str(locale, "animationsLoading"),
+            animationsFailed: str(locale, "animationsFailed"),
           }}
         />
         <main id="main" tabIndex={-1} className="outline-none">

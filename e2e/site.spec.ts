@@ -1,4 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
 import { featured, locales, routes } from "./pages";
 
 test.describe("routing", () => {
@@ -1518,6 +1520,531 @@ test.describe("Ask about me & Connect MCP (home-only)", () => {
       }
       await expect(dialog.getByText("https://mcp.caiobarilli.workers.dev/mcp")).toBeVisible();
       await expect(dialog.getByRole("link", { name: c.docsName })).toHaveAttribute("href", c.docsUrl);
+    }
+  });
+});
+
+const STAGE_CHUNK_MARKER =
+  /data-garden-canvas|autoDetectRenderer|GreenSock|WebGLRenderer|WebGPURenderer|TweenLite/;
+
+function getGardenStageChunkNames(): Set<string> {
+  const dir = join(process.cwd(), "out", "_next", "static", "chunks");
+  const names = new Set<string>();
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith(".js")) continue;
+    const text = readFileSync(join(dir, file), "utf8");
+    if (STAGE_CHUNK_MARKER.test(text)) {
+      names.add(file);
+    }
+  }
+  return names;
+}
+
+function requestedStageChunkNames(urls: string[], stageChunks: Set<string>): string[] {
+  return urls.filter((url) => {
+    const file = url.split("?")[0]?.split("/").pop() ?? "";
+    return stageChunks.has(file);
+  });
+}
+
+async function getAnimationsToggle(page: Page, isMobile: boolean) {
+  const inBar = page.locator("header > div").getByTestId("animations-toggle");
+  if (isMobile) {
+    if (!(await inBar.isVisible().catch(() => false))) {
+      const mobileNav = page.locator("#mobile-nav");
+      if (!(await mobileNav.isVisible().catch(() => false))) {
+        await page.getByRole("button", { name: /^Menu$/i }).click();
+      }
+      return mobileNav.getByTestId("animations-toggle");
+    }
+  }
+  return inBar;
+}
+
+async function closeMobileNavIfOpen(page: Page, isMobile: boolean) {
+  if (!isMobile) return;
+  const mobileNav = page.locator("#mobile-nav");
+  if (await mobileNav.isVisible().catch(() => false)) {
+    await page.getByRole("button", { name: /^Menu$/i }).click();
+    await expect(mobileNav).toHaveCount(0);
+  }
+}
+
+test.describe("garden adaptive animations", () => {
+  test("initial OFF state on load downloads zero pixi/gsap chunks and keeps static garden interactive", async ({
+    browser,
+    page,
+    request,
+    isMobile,
+  }) => {
+    const stageChunks = getGardenStageChunkNames();
+    expect(stageChunks.size).toBeGreaterThan(0);
+
+    // Static HTML itself never links to lazy Pixi/GSAP chunks.
+    const html = await (await request.get("/en/")).text();
+    for (const chunk of stageChunks) {
+      expect(html).not.toContain(chunk);
+    }
+
+    // Before idle on a fresh load without overrides, initial UI state is OFF with 0 stage chunks.
+    const initialContext = await browser.newContext(
+      isMobile ? { viewport: { width: 412, height: 915 }, isMobile: true } : {},
+    );
+    const initialPage = await initialContext.newPage();
+    const initialReqs: string[] = [];
+    initialPage.on("request", (req) => initialReqs.push(req.url()));
+    await initialPage.goto("/en/", { waitUntil: "domcontentloaded" });
+    await expect(
+      initialPage.locator("header > div").getByTestId("animations-toggle"),
+    ).toHaveAttribute("aria-pressed", "false");
+    await expect(initialPage.locator("[data-garden-canvas]")).toHaveCount(0);
+    expect(requestedStageChunkNames(initialReqs, stageChunks)).toEqual([]);
+    await initialContext.close();
+
+    // When device capability does not auto-enable, post-idle stays OFF with 0 stage chunks and working static garden.
+    await page.addInitScript(() => {
+      window.__GARDEN_TEST_OVERRIDES__ = {
+        allowSoftwareWebGL: false,
+        hardwareConcurrency: 2,
+      };
+    });
+    const postIdleReqs: string[] = [];
+    page.on("request", (req) => postIdleReqs.push(req.url()));
+    await page.goto("/en/", { waitUntil: "networkidle" });
+    await page.waitForTimeout(800);
+
+    const toggle = await getAnimationsToggle(page, isMobile);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+    await expect(page.locator(".scene img.glass").first()).toHaveCSS("opacity", "1");
+    expect(requestedStageChunkNames(postIdleReqs, stageChunks)).toEqual([]);
+
+    await closeMobileNavIfOpen(page, isMobile);
+    await page.locator('button[data-plant="lavanda"]').click();
+    const balloon = page.getByRole("dialog", { name: "Lavender — PHP" });
+    await expect(balloon).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(balloon).toHaveCount(0);
+
+    if (isMobile) {
+      await page.getByTestId("garden-tablet-mobile-cta").click();
+    } else {
+      await page.locator('button[data-garden-tablet="true"]').click();
+    }
+    const tabletDialog = page.getByTestId("resume-tablet-dialog");
+    await expect(tabletDialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tabletDialog).not.toBeVisible();
+  });
+
+  test("prefers-reduced-motion: reduce blocks auto-activation and downloads 0 animation chunks", async ({
+    page,
+    isMobile,
+  }) => {
+    const stageChunks = getGardenStageChunkNames();
+    expect(stageChunks.size).toBeGreaterThan(0);
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      window.__GARDEN_TEST_OVERRIDES__ = {
+        allowSoftwareWebGL: true,
+        hardwareConcurrency: 8,
+        deviceMemoryGb: 8,
+        effectiveType: "4g",
+        downlink: 10,
+        rtt: 50,
+        domInteractiveMs: 300,
+        loadEventEndMs: 500,
+        mainThreadMaxFrameMs: 16,
+        mainThreadMedianFrameMs: 16,
+      };
+    });
+
+    const requests: string[] = [];
+    page.on("request", (req) => requests.push(req.url()));
+
+    await page.goto("/en/", { waitUntil: "networkidle" });
+    await page.waitForTimeout(900);
+
+    const toggle = await getAnimationsToggle(page, isMobile);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+    expect(requestedStageChunkNames(requests, stageChunks)).toEqual([]);
+  });
+
+  test("Save-Data: true blocks auto-activation and downloads 0 animation chunks", async ({
+    page,
+    isMobile,
+  }) => {
+    const stageChunks = getGardenStageChunkNames();
+    expect(stageChunks.size).toBeGreaterThan(0);
+
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "connection", {
+        value: { saveData: true, effectiveType: "4g", downlink: 10, rtt: 50 },
+        configurable: true,
+      });
+      window.__GARDEN_TEST_OVERRIDES__ = {
+        allowSoftwareWebGL: true,
+        hardwareConcurrency: 8,
+        deviceMemoryGb: 8,
+        domInteractiveMs: 300,
+        loadEventEndMs: 500,
+        mainThreadMaxFrameMs: 16,
+        mainThreadMedianFrameMs: 16,
+      };
+    });
+
+    const requests: string[] = [];
+    page.on("request", (req) => requests.push(req.url()));
+
+    await page.goto("/en/", { waitUntil: "networkidle" });
+    await page.waitForTimeout(900);
+
+    const toggle = await getAnimationsToggle(page, isMobile);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+    expect(requestedStageChunkNames(requests, stageChunks)).toEqual([]);
+  });
+
+  test("toggle sits immediately left of AudioControl on Home (>= 480px), hides outside Home, and fits inside mobile menu at 320-414px", async ({
+    page,
+    isMobile,
+  }) => {
+    await page.addInitScript(() => {
+      window.__GARDEN_TEST_OVERRIDES__ = {
+        allowSoftwareWebGL: false,
+        hardwareConcurrency: 2,
+      };
+    });
+
+    if (!isMobile) {
+      for (const width of [1280, 480]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto("/en/");
+
+        const animBtn = page.locator("header > div").getByTestId("animations-toggle");
+        const audioBtn = page.locator("header > div").getByRole("button", { name: "Enable audio" });
+        await expect(animBtn).toBeVisible();
+        await expect(audioBtn).toBeVisible();
+
+        const animBox = await animBtn.boundingBox();
+        const audioBox = await audioBtn.boundingBox();
+        expect(animBox).not.toBeNull();
+        expect(audioBox).not.toBeNull();
+        expect(animBox!.width).toBeGreaterThanOrEqual(44);
+        expect(animBox!.height).toBeGreaterThanOrEqual(44);
+        expect(animBox!.x + animBox!.width).toBeLessThanOrEqual(audioBox!.x);
+
+        const isPrecedingSibling = await page.evaluate(() => {
+          const anim = document.querySelector("header > div [data-testid='animations-toggle']");
+          const audio = document.querySelector("header > div [aria-label='Enable audio']");
+          const audioWrap = audio?.parentElement;
+          return Boolean(anim && audioWrap && anim.nextElementSibling === audioWrap);
+        });
+        expect(isPrecedingSibling).toBe(true);
+
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth,
+        );
+        expect(overflow).toBe(false);
+      }
+
+      await page.goto("/en/projects/");
+      await expect(page.getByTestId("animations-toggle")).toHaveCount(0);
+      return;
+    }
+
+    for (const width of [320, 375, 414]) {
+      await page.setViewportSize({ width, height: 740 });
+      await page.goto("/en/");
+
+      await expect(page.locator("header > div").getByTestId("animations-toggle")).toBeHidden();
+      await page.getByRole("button", { name: "Menu" }).click();
+
+      const mobileNav = page.locator("#mobile-nav");
+      const animBtn = mobileNav.getByTestId("animations-toggle");
+      const audioBtn = mobileNav.getByRole("button", { name: "Enable audio" });
+      await expect(animBtn).toBeVisible();
+      await expect(audioBtn).toBeVisible();
+
+      const animBox = await animBtn.boundingBox();
+      const audioBox = await audioBtn.boundingBox();
+      expect(animBox).not.toBeNull();
+      expect(audioBox).not.toBeNull();
+      expect(animBox!.width).toBeGreaterThanOrEqual(44);
+      expect(animBox!.height).toBeGreaterThanOrEqual(44);
+      expect(animBox!.x + animBox!.width).toBeLessThanOrEqual(audioBox!.x);
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow).toBe(false);
+    }
+
+    await page.goto("/en/projects/");
+    await expect(page.getByTestId("animations-toggle")).toHaveCount(0);
+  });
+
+  test("manual ON shows loader, activates canvas with CLS=0, OFF restores static DOM and persists across reload, and ON again cleans up cleanly", async ({
+    page,
+    isMobile,
+  }) => {
+    const stageChunks = getGardenStageChunkNames();
+    expect(stageChunks.size).toBeGreaterThan(0);
+
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.addInitScript(() => {
+      window.__GARDEN_TEST_OVERRIDES__ = {
+        allowSoftwareWebGL: true,
+        hardwareConcurrency: 2,
+      };
+      (window as unknown as { __gardenCls: number }).__gardenCls = 0;
+      if (typeof PerformanceObserver !== "undefined") {
+        const obs = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries() as Array<
+            PerformanceEntry & { hadRecentInput?: boolean; value?: number }
+          >) {
+            if (!entry.hadRecentInput) {
+              (window as unknown as { __gardenCls: number }).__gardenCls += entry.value ?? 0;
+            }
+          }
+        });
+        obs.observe({ type: "layout-shift", buffered: true });
+      }
+    });
+
+    // Throttle lazy stage chunks on initial manual ON so aria-busy loader is observable.
+    await page.route("**/_next/static/chunks/*.js", async (route) => {
+      const file = route.request().url().split("?")[0]?.split("/").pop() ?? "";
+      if (stageChunks.has(file)) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+      await route.continue();
+    });
+
+    await page.goto("/en/", { waitUntil: "networkidle" });
+    const toggle = await getAnimationsToggle(page, isMobile);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+    // Reset CLS baseline right before toggling animations ON.
+    await page.evaluate(() => {
+      (window as unknown as { __gardenCls: number }).__gardenCls = 0;
+    });
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-busy", "true");
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(toggle).toHaveAttribute("aria-label", "Loading animations");
+    await expect(toggle).toBeEnabled();
+    await expect(toggle.locator("svg.animate-spin")).toBeVisible();
+
+    await expect(toggle).toHaveAttribute("aria-pressed", "true", { timeout: 10000 });
+    await expect(toggle).toHaveAttribute("aria-label", "Disable animations");
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(1);
+    await expect(page.locator("[data-garden-pixi-layer]")).toHaveCSS("opacity", "1");
+
+    // Static DOM stays mounted and crossfaded to opacity 0 while markers stay intact.
+    await expect(page.locator(".scene img.glass")).toHaveCount(2);
+    await expect(page.locator(".scene img.glass").first()).toHaveCSS("opacity", "0");
+    await expect(page.locator(".scene img.plant-img")).toHaveCount(isMobile ? 15 : 16);
+    await expect(page.locator(".scene img.plant-img").first()).toHaveCSS("opacity", "0");
+    const markerIntact = await page.evaluate(() => {
+      const visual = document.querySelector('[data-plant-visual="lavanda"]');
+      const marker = visual?.querySelector(".marker");
+      const img = visual?.querySelector("img.plant-img");
+      return Boolean(marker && img && marker.parentElement === img.parentElement);
+    });
+    expect(markerIntact).toBe(true);
+
+    const clsAfterEnable = await page.evaluate(
+      () => (window as unknown as { __gardenCls: number }).__gardenCls,
+    );
+    expect(clsAfterEnable).toBe(0);
+    expect(await page.evaluate(() => localStorage.getItem("cb-garden-animations"))).toBe("on");
+
+    // Manual OFF restores static DOM and persists "off" in localStorage.
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+    await expect(page.locator(".scene img.glass").first()).toHaveCSS("opacity", "1");
+    await expect(page.locator(".scene img.plant-img").first()).toHaveCSS("opacity", "1");
+    expect(await page.evaluate(() => localStorage.getItem("cb-garden-animations"))).toBe("off");
+
+    // Reload keeps animations OFF and downloads 0 animation chunks.
+    await page.unroute("**/_next/static/chunks/*.js");
+    const reloadReqs: string[] = [];
+    page.on("request", (req) => reloadReqs.push(req.url()));
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForTimeout(700);
+
+    const reloadedToggle = await getAnimationsToggle(page, isMobile);
+    await expect(reloadedToggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+    expect(requestedStageChunkNames(reloadReqs, stageChunks)).toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem("cb-garden-animations"))).toBe("off");
+
+    // Re-enable ON -> OFF -> ON cleanly in the same session.
+    await reloadedToggle.click();
+    await expect(reloadedToggle).toHaveAttribute("aria-pressed", "true", { timeout: 10000 });
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(1);
+    await expect(page.locator("[data-garden-pixi-layer]")).toHaveCSS("opacity", "1");
+
+    await reloadedToggle.click();
+    await expect(reloadedToggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+
+    await reloadedToggle.click();
+    await expect(reloadedToggle).toHaveAttribute("aria-pressed", "true", { timeout: 10000 });
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(1);
+    await expect(page.locator("[data-garden-pixi-layer]")).toHaveCSS("opacity", "1");
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("forced ChunkLoadError and forced WEBGL_lose_context fall back cleanly to static garden with zero pageerror", async ({
+    page,
+    isMobile,
+  }) => {
+    const stageChunks = getGardenStageChunkNames();
+    expect(stageChunks.size).toBeGreaterThan(0);
+
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.addInitScript(() => {
+      window.__GARDEN_TEST_OVERRIDES__ = {
+        allowSoftwareWebGL: true,
+        hardwareConcurrency: 2,
+      };
+    });
+
+    // 1. Forced ChunkLoadError when clicking toggle ON.
+    await page.route("**/_next/static/chunks/*.js", async (route) => {
+      const file = route.request().url().split("?")[0]?.split("/").pop() ?? "";
+      if (stageChunks.has(file)) {
+        await route.abort("failed");
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/en/", { waitUntil: "networkidle" });
+    const toggle = await getAnimationsToggle(page, isMobile);
+    await toggle.click();
+
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(toggle).toHaveAttribute(
+      "aria-label",
+      "Animations unavailable — click to retry",
+    );
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+    await expect(page.locator(".scene img.glass").first()).toHaveCSS("opacity", "1");
+
+    await closeMobileNavIfOpen(page, isMobile);
+    await page.locator('button[data-plant="lavanda"]').click();
+    const balloon = page.getByRole("dialog", { name: "Lavender — PHP" });
+    await expect(balloon).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(balloon).toHaveCount(0);
+
+    // 2. Fresh page: mount stage, then force WEBGL_lose_context.
+    await page.unroute("**/_next/static/chunks/*.js");
+    await page.goto("/en/", { waitUntil: "networkidle" });
+
+    const toggle2 = await getAnimationsToggle(page, isMobile);
+    await toggle2.click();
+    await expect(toggle2).toHaveAttribute("aria-pressed", "true", { timeout: 10000 });
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(1);
+
+    await page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>("[data-garden-canvas]");
+      const gl = canvas?.getContext("webgl2");
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    });
+
+    await expect(toggle2).toHaveAttribute("aria-pressed", "false");
+    await expect(toggle2).toHaveAttribute(
+      "aria-label",
+      "Animations unavailable — click to retry",
+    );
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+    await expect(page.locator(".scene img.glass").first()).toHaveCSS("opacity", "1");
+    await expect(page.locator(".scene img.plant-img").first()).toHaveCSS("opacity", "1");
+
+    await closeMobileNavIfOpen(page, isMobile);
+    await page.locator('button[data-plant="lavanda"]').click();
+    await expect(page.getByRole("dialog", { name: "Lavender — PHP" })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    if (isMobile) {
+      await page.getByTestId("garden-tablet-mobile-cta").click();
+    } else {
+      await page.locator('button[data-garden-tablet="true"]').click();
+    }
+    const tabletDialog = page.getByTestId("resume-tablet-dialog");
+    await expect(tabletDialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tabletDialog).not.toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("all 14 plants keep identical position and dimensions between static DOM (OFF) and PixiJS stage (ON), including bromelia", async ({
+    page,
+    isMobile,
+  }) => {
+    await page.addInitScript(() => {
+      window.__GARDEN_TEST_OVERRIDES__ = {
+        allowSoftwareWebGL: true,
+        disablePerfWatchdog: true,
+        hardwareConcurrency: 2,
+      };
+    });
+
+    await page.goto("/pt-br/", { waitUntil: "networkidle" });
+
+    const domRects = await page.evaluate(() => {
+      const scene = document.querySelector<HTMLElement>(".garden-scene");
+      if (!scene) return {};
+      const sr = scene.getBoundingClientRect();
+      const out: Record<string, { x: number; y: number; width: number; height: number }> = {};
+      for (const visual of document.querySelectorAll<HTMLElement>("[data-plant-visual]")) {
+        const id = visual.getAttribute("data-plant-visual");
+        const img = visual.querySelector<HTMLImageElement>("img.plant-img");
+        if (!id || !img) continue;
+        const r = img.getBoundingClientRect();
+        out[id] = {
+          x: r.left - sr.left,
+          y: r.top - sr.top,
+          width: r.width,
+          height: r.height,
+        };
+      }
+      return out;
+    });
+
+    const plantIds = Object.keys(domRects);
+    expect(plantIds).toHaveLength(14);
+    expect(domRects.bromelia).toBeDefined();
+
+    const toggle = await getAnimationsToggle(page, isMobile);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true", { timeout: 10000 });
+    await expect(page.locator("[data-garden-pixi-layer]")).toHaveCSS("opacity", "1");
+
+    const pixiRects = await page.evaluate(() => window.__GARDEN_STAGE_RECTS__ ?? {});
+
+    for (const id of plantIds) {
+      const dom = domRects[id]!;
+      const pixi = pixiRects[id];
+      expect(pixi, `missing Pixi sprite rect for ${id}`).toBeDefined();
+      expect(Math.abs(pixi!.x - dom.x), `${id} x parity`).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(pixi!.y - dom.y), `${id} y parity`).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(pixi!.width - dom.width), `${id} width parity`).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(pixi!.height - dom.height), `${id} height parity`).toBeLessThanOrEqual(1.5);
     }
   });
 });

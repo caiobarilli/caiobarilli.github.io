@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import {
+  Component,
   useCallback,
   useEffect,
   useId,
@@ -12,12 +13,10 @@ import {
   type ReactNode,
 } from "react";
 import {
-  GARDEN_BREAKPOINTS,
   GARDEN_ITEMS,
   GARDEN_MARKER_IMG,
   GARDEN_SHELF_IMG,
   GARDEN_SHELF_LAYOUT,
-  type GardenBreakpoint,
 } from "@/content/garden";
 import { GARDEN_PLANT_HITBOXES } from "@/content/garden-hitboxes";
 import {
@@ -26,6 +25,15 @@ import {
   playGardenPlantHover,
   playGardenPlantOpen,
 } from "@/lib/audio/controller";
+import { useGardenAnimations } from "@/lib/garden/animation-controller";
+import {
+  computeGardenLayout,
+  FALLBACK_SHELF_ASPECT,
+  GARDEN_MOBILE_BREAKPOINT_PX,
+  pickGardenBreakpoint,
+  type GardenComputedLayout,
+  type SceneSize,
+} from "@/lib/garden/layout";
 import {
   ResumeTabletDialog,
   type ResumeTabletData,
@@ -54,12 +62,6 @@ type Props = {
   tabletLabels: GardenTabletLabels;
 };
 
-type SceneSize = {
-  width: number;
-  height: number;
-  aspect: number;
-};
-
 type BalloonPos = {
   left: number;
   top: number;
@@ -78,16 +80,80 @@ type ConnectorGeom = {
 
 type BalloonPhase = "idle" | "measuring" | "open" | "exiting";
 
-const FALLBACK_SHELF_ASPECT = 131 / 2200;
 const HOVER_CLOSE_DELAY_MS = 240;
 const EXIT_DESKTOP_MS = 140;
 const EXIT_MOBILE_MS = 190;
 
-function pickBreakpoint(viewportWidth: number): GardenBreakpoint {
-  for (const bp of GARDEN_BREAKPOINTS) {
-    if (viewportWidth >= bp.min) return bp;
+class GardenCanvasErrorBoundary extends Component<
+  { resetKey: number; onError: (error: Error) => void; children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
   }
-  return { min: 0, aspect: 1.3, scale: 1.16, shelfSpread: 1 };
+
+  componentDidCatch(error: Error): void {
+    this.props.onError(error);
+  }
+
+  componentDidUpdate(prevProps: { resetKey: number }): void {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render() {
+    return this.state.hasError ? null : this.props.children;
+  }
+}
+
+function GardenPixiLayer({
+  layout,
+  canvasReady,
+  registerHost,
+  unregisterHost,
+  syncLayout,
+}: {
+  layout: GardenComputedLayout;
+  canvasReady: boolean;
+  registerHost: (host: HTMLElement, layout: GardenComputedLayout) => void;
+  unregisterHost: (host?: HTMLElement) => void;
+  syncLayout: (layout: GardenComputedLayout) => void;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const latestLayoutRef = useRef(layout);
+  const registeredRef = useRef(false);
+
+  useEffect(() => {
+    latestLayoutRef.current = layout;
+    if (registeredRef.current) {
+      syncLayout(layout);
+    }
+  }, [layout, syncLayout]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    registerHost(host, latestLayoutRef.current);
+    registeredRef.current = true;
+    return () => {
+      registeredRef.current = false;
+      unregisterHost(host);
+    };
+  }, [registerHost, unregisterHost]);
+
+  return (
+    <div
+      ref={hostRef}
+      aria-hidden="true"
+      data-garden-pixi-layer="true"
+      className={`pointer-events-none absolute inset-0 z-[2] transition-opacity duration-200 ${
+        canvasReady ? "opacity-100" : "opacity-0"
+      }`}
+    />
+  );
 }
 
 function prefersReducedMotion(): boolean {
@@ -226,6 +292,16 @@ export function GardenHero({
   const [balloonPos, setBalloonPos] = useState<BalloonPos | null>(null);
   const [connectorGeom, setConnectorGeom] = useState<ConnectorGeom | null>(null);
 
+  const {
+    status: animationsStatus,
+    canvasReady,
+    registerHost,
+    unregisterHost,
+    syncLayout,
+    setViewportVisible,
+    notifyCanvasError,
+  } = useGardenAnimations();
+
   const clearCloseTimer = useCallback(() => {
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
@@ -361,7 +437,7 @@ export function GardenHero({
   );
 
   const layoutDesktopBalloon = useCallback((id: string, keepSide: boolean): boolean => {
-    if (window.innerWidth <= 720) {
+    if (window.innerWidth <= GARDEN_MOBILE_BREAKPOINT_PX) {
       isMobileRef.current = true;
       setIsMobileLayout(true);
       setBalloonPos(null);
@@ -433,8 +509,8 @@ export function GardenHero({
     const measure = () => {
       const width = sceneEl.clientWidth;
       if (width <= 0) return;
-      const bp = pickBreakpoint(window.innerWidth);
-      const mobile = window.innerWidth <= 720;
+      const bp = pickGardenBreakpoint(window.innerWidth);
+      const mobile = window.innerWidth <= GARDEN_MOBILE_BREAKPOINT_PX;
       isMobileRef.current = mobile;
       setIsMobileLayout(mobile);
       setSceneSize({
@@ -507,6 +583,7 @@ export function GardenHero({
       (entries) => {
         const entry = entries[0];
         if (!entry) return;
+        setViewportVisible(entry.isIntersecting);
         if (!entry.isIntersecting && openIdRef.current !== null) {
           suppressAutoHoverRef.current = true;
           setHoveredId(null);
@@ -527,7 +604,7 @@ export function GardenHero({
       window.removeEventListener("pointermove", onPointerMove);
       observer.disconnect();
     };
-  }, [closeBalloon]);
+  }, [closeBalloon, setViewportVisible]);
 
   // Global keyboard (Escape + mobile focus trap) and outside click handlers.
   useEffect(() => {
@@ -638,22 +715,13 @@ export function GardenHero({
     };
   }, [openId, isMobileLayout]);
 
+  const computedLayout = sceneSize
+    ? computeGardenLayout(sceneSize, shelfAspect, isMobileLayout)
+    : null;
   const shelfWidthPct = `${GARDEN_SHELF_LAYOUT.SHELF_W * 100}%`;
   const shelfLeftPct = `${GARDEN_SHELF_LAYOUT.SHELF_L * 100}%`;
-  const shelfPixelHeight = sceneSize
-    ? GARDEN_SHELF_LAYOUT.SHELF_W * sceneSize.width * shelfAspect
-    : 0;
-
-  const shelfTop1 = sceneSize
-    ? GARDEN_SHELF_LAYOUT.SHELF1 * sceneSize.height - 0.556 * shelfPixelHeight
-    : 0;
-  const shelfTop2 = sceneSize
-    ? GARDEN_SHELF_LAYOUT.SHELF2 * sceneSize.height - 0.556 * shelfPixelHeight
-    : 0;
-
-  const scaleFactor = sceneSize
-    ? Math.min(1, sceneSize.aspect / GARDEN_SHELF_LAYOUT.DESKTOP_ASPECT)
-    : 1;
+  const shelfTop1 = computedLayout ? computedLayout.shelf1.top : 0;
+  const shelfTop2 = computedLayout ? computedLayout.shelf2.top : 0;
 
   const activeMeta = renderedId ? plants[renderedId] : undefined;
   const balloonDesktopShift = balloonPos?.flip ? "6px" : "-6px";
@@ -716,8 +784,8 @@ export function GardenHero({
                 setShelfAspect(img.naturalHeight / img.naturalWidth);
               }
             }}
-            className={`glass pointer-events-none absolute z-[1] block h-auto select-none ${
-              sceneSize ? "opacity-100" : "opacity-0"
+            className={`glass pointer-events-none absolute z-[1] block h-auto select-none transition-opacity duration-200 ${
+              sceneSize && !canvasReady ? "opacity-100" : "opacity-0"
             }`}
             style={{
               left: shelfLeftPct,
@@ -732,8 +800,8 @@ export function GardenHero({
             height={131}
             loading="eager"
             draggable={false}
-            className={`glass pointer-events-none absolute z-[1] block h-auto select-none ${
-              sceneSize ? "opacity-100" : "opacity-0"
+            className={`glass pointer-events-none absolute z-[1] block h-auto select-none transition-opacity duration-200 ${
+              sceneSize && !canvasReady ? "opacity-100" : "opacity-0"
             }`}
             style={{
               left: shelfLeftPct,
@@ -742,72 +810,34 @@ export function GardenHero({
             }}
           />
 
+          {computedLayout && (
+            <GardenCanvasErrorBoundary
+              resetKey={animationsStatus === "failed" ? 1 : 0}
+              onError={(error) => notifyCanvasError(error.message)}
+            >
+              <GardenPixiLayer
+                layout={computedLayout}
+                canvasReady={canvasReady}
+                registerHost={registerHost}
+                unregisterHost={unregisterHost}
+                syncLayout={syncLayout}
+              />
+            </GardenCanvasErrorBoundary>
+          )}
+
           {GARDEN_ITEMS.map((item) => {
             if (isMobileLayout && item.hideOnMobile) return null;
-            let itemStyle: CSSProperties | undefined;
-            let imgWidth: number | undefined;
-            let markerData:
-              | {
-                  d: number;
-                  mkW: number;
-                  mkH: number;
-                  left: number;
-                  top: number;
-                  imgLeft: number;
-                  imgTop: number;
+            const computed = computedLayout?.itemsById[item.id];
+            const imgWidth = computed?.imgW;
+            const itemStyle: CSSProperties | undefined = computed
+              ? {
+                  left: `${computed.btnLeft}px`,
+                  top: `${computed.btnTop}px`,
+                  width: `${computed.imgW}px`,
+                  height: `${computed.imgH}px`,
                 }
-              | undefined;
-
-            if (sceneSize) {
-              const line =
-                (item.shelf === "top"
-                  ? GARDEN_SHELF_LAYOUT.SHELF1
-                  : GARDEN_SHELF_LAYOUT.SHELF2) * sceneSize.height;
-              const contentH = (item.h / 620) * sceneSize.height * scaleFactor;
-              const cAspect =
-                ((item.ref.fr - item.ref.fl) * item.ar) / (item.ref.fb - item.ref.ft);
-              const contentW = contentH * cAspect;
-              const imgW = contentW / (item.ref.fr - item.ref.fl);
-              const imgH = imgW / item.ar;
-              const contentBottom =
-                line +
-                (item.potFrac ? (item.ref.fb - item.potFrac) * imgH : 0) +
-                (item.dy ? item.dy * sceneSize.height : 0);
-              const itemX = isMobileLayout && item.mobileX !== undefined ? item.mobileX : item.x;
-              const contentLeft = (itemX / 100) * sceneSize.width - contentW / 2;
-              const contentTop = contentBottom - contentH;
-              const btnLeft = contentLeft - item.ref.fl * imgW;
-              const btnTop = contentTop - item.ref.ft * imgH;
-
-              imgWidth = imgW;
-              itemStyle = {
-                left: `${btnLeft}px`,
-                top: `${btnTop}px`,
-                width: `${imgW}px`,
-                height: `${imgH}px`,
-              };
-
-              if (!item.decorative && item.marker) {
-                const W = sceneSize.width;
-                const d =
-                  W < 700
-                    ? Math.max(18, Math.min(24, W * 0.03))
-                    : Math.max(16, Math.min(26, W * 0.0175));
-                const mkH = d * (78 / 46);
-                const mkW = mkH * (340 / 220);
-                const cx = contentLeft + item.marker.mx * contentW;
-                const cy = contentTop + item.marker.my * contentH;
-                markerData = {
-                  d,
-                  mkW,
-                  mkH,
-                  left: cx - btnLeft - d / 2,
-                  top: cy - btnTop - d / 2,
-                  imgLeft: d / 2 - 0.27 * mkW,
-                  imgTop: d / 2 - 0.378 * mkH,
-                };
-              }
-            }
+              : undefined;
+            const markerData = computed?.markerData;
 
             if (item.decorative) {
               return (
@@ -826,7 +856,9 @@ export function GardenHero({
                     width={1000}
                     height={Math.round(1000 / item.ar)}
                     draggable={false}
-                    className="plant-img pointer-events-none absolute inset-0 block h-auto w-full select-none"
+                    className={`plant-img pointer-events-none absolute inset-0 block h-auto w-full select-none transition-opacity duration-200 ${
+                      canvasReady ? "opacity-0" : "opacity-100"
+                    }`}
                     style={imgWidth ? { width: `${imgWidth}px`, height: "auto" } : undefined}
                   />
                 </div>
@@ -872,7 +904,9 @@ export function GardenHero({
                         width={1024}
                         height={683}
                         draggable={false}
-                        className="plant-img pointer-events-none absolute inset-0 block h-auto w-full select-none"
+                        className={`plant-img pointer-events-none absolute inset-0 block h-auto w-full select-none transition-opacity duration-200 ${
+                          canvasReady ? "opacity-0" : "opacity-100"
+                        }`}
                         style={imgWidth ? { width: `${imgWidth}px`, height: "auto" } : undefined}
                       />
                       <span
@@ -962,7 +996,9 @@ export function GardenHero({
                       width={1000}
                       height={Math.round(1000 / item.ar)}
                       draggable={false}
-                      className="plant-img pointer-events-none absolute inset-0 block h-auto w-full select-none"
+                      className={`plant-img pointer-events-none absolute inset-0 block h-auto w-full select-none transition-opacity duration-200 ${
+                        canvasReady ? "opacity-0" : "opacity-100"
+                      }`}
                       style={imgWidth ? { width: `${imgWidth}px`, height: "auto" } : undefined}
                     />
                     {markerData && (

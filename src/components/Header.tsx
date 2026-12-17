@@ -5,18 +5,36 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Locale } from "@/content/types";
 import { disableGardenAudio, useGardenAudio } from "@/lib/audio/controller";
+import {
+  leaveGardenHome,
+  useGardenAnimations,
+  type AnimationStatus,
+} from "@/lib/garden/animation-controller";
 import { DARK_MODE_ENABLED, THEME_KEY } from "./ThemeScript";
 
-/** Theme toggle stays hidden; procedural garden audio is enabled on the Home page. */
+/** Theme toggle stays hidden; procedural garden audio and adaptive animations are enabled on the Home page. */
 const SHOW_THEME_TOGGLE = DARK_MODE_ENABLED;
 const SHOW_AUDIO_TOGGLE = true;
+const SHOW_ANIMATIONS_TOGGLE = true;
 
 export type NavItem = { key: string; label: string; href: string };
+
+export type HeaderLabels = {
+  theme: string;
+  menu: string;
+  lang: string;
+  audioEnable: string;
+  audioDisable: string;
+  animationsEnable: string;
+  animationsDisable: string;
+  animationsLoading: string;
+  animationsFailed: string;
+};
 
 type Props = {
   locale: Locale;
   nav: NavItem[];
-  labels: { theme: string; menu: string; lang: string; audioEnable: string; audioDisable: string };
+  labels: HeaderLabels;
 };
 
 const otherLocale = (locale: Locale): Locale => (locale === "en" ? "pt-br" : "en");
@@ -43,6 +61,85 @@ function ThemeButton({ label, className = "" }: { label: string; className?: str
       className={`flex size-11 items-center justify-center rounded-full border border-line-strong ${className}`}
     >
       <span className="size-3.5 rounded-full border-[1.5px] border-ink bg-[linear-gradient(90deg,var(--ink)_50%,transparent_50%)]" />
+    </button>
+  );
+}
+
+function AnimationsControl({
+  status,
+  labels,
+  onToggle,
+  className = "",
+}: {
+  status: AnimationStatus;
+  labels: {
+    enable: string;
+    disable: string;
+    loading: string;
+    failed: string;
+  };
+  onToggle: () => void;
+  className?: string;
+}) {
+  const isLoading = status === "loading";
+  const isOn = status === "on";
+  const isFailed = status === "failed";
+
+  const label = isLoading
+    ? labels.loading
+    : isOn
+      ? labels.disable
+      : isFailed
+        ? labels.failed
+        : labels.enable;
+
+  const toneClass = isOn
+    ? "border-accent-line text-ink"
+    : isFailed
+      ? "border-error/60 text-error"
+      : "border-line-strong text-muted";
+
+  return (
+    <button
+      type="button"
+      data-testid="animations-toggle"
+      aria-pressed={isOn}
+      aria-busy={isLoading || undefined}
+      aria-label={label}
+      title={label}
+      onClick={onToggle}
+      className={`size-11 min-h-11 cursor-pointer items-center justify-center rounded-full border transition-colors hover:text-ink ${toneClass} ${className}`}
+    >
+      {isLoading ? (
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          aria-hidden="true"
+          className="animate-spin text-accent-text"
+        >
+          <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+        </svg>
+      ) : (
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+          <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" />
+        </svg>
+      )}
     </button>
   );
 }
@@ -244,12 +341,18 @@ export function Header({ locale, nav, labels }: Props) {
     toggle: toggleAudio,
     setVolume: setAudioVolume,
   } = useGardenAudio();
+  const {
+    status: animationsStatus,
+    liveAnnouncement: animationsAnnouncement,
+    toggle: toggleAnimations,
+  } = useGardenAnimations();
   const navRef = useRef<HTMLElement | null>(null);
   const indicatorRef = useRef<HTMLSpanElement | null>(null);
   const targetRef = useRef<HTMLAnchorElement | null>(null);
   const hasMountedRef = useRef(false);
 
   const isHome = pathname === `/${locale}/` || pathname === `/${locale}`;
+  const showAnimationsToggle = SHOW_ANIMATIONS_TOGGLE && isHome;
   const showAudioToggle = SHOW_AUDIO_TOGGLE && isHome;
 
   const isActive = (href: string) =>
@@ -338,10 +441,17 @@ export function Header({ locale, nav, labels }: Props) {
   useEffect(() => {
     if (!isHome) {
       disableGardenAudio();
+      leaveGardenHome();
     }
   }, [isHome]);
 
   const audioLabel = audioOn ? labels.audioDisable : labels.audioEnable;
+  const animationsLabels = {
+    enable: labels.animationsEnable,
+    disable: labels.animationsDisable,
+    loading: labels.animationsLoading,
+    failed: labels.animationsFailed,
+  };
 
   // Same page in the other language. Outside a locale (the static 404 before hydration), the other language's home.
   const switchHref = (target: Locale) =>
@@ -432,6 +542,14 @@ export function Header({ locale, nav, labels }: Props) {
 
           {/* Under 360px there is no room for it here: it moves into the mobile menu. */}
           {SHOW_THEME_TOGGLE && <ThemeButton label={labels.theme} className="max-[374px]:hidden" />}
+          {showAnimationsToggle && (
+            <AnimationsControl
+              status={animationsStatus}
+              labels={animationsLabels}
+              onToggle={toggleAnimations}
+              className="max-[479px]:hidden min-[480px]:flex"
+            />
+          )}
           {showAudioToggle && (
             <AudioControl
               audioOn={audioOn}
@@ -441,7 +559,7 @@ export function Header({ locale, nav, labels }: Props) {
               onToggle={toggleAudio}
               onVolumeChange={setAudioVolume}
               placement="popover"
-              className="max-[419px]:hidden min-[420px]:flex"
+              className="max-[479px]:hidden min-[480px]:flex"
             />
           )}
 
@@ -476,9 +594,17 @@ export function Header({ locale, nav, labels }: Props) {
               </Link>
             );
           })}
-          {(SHOW_THEME_TOGGLE || showAudioToggle) && (
-            <div className="flex items-center gap-3 pt-4 min-[420px]:hidden">
+          {(SHOW_THEME_TOGGLE || showAnimationsToggle || showAudioToggle) && (
+            <div className="flex flex-wrap items-center gap-3 pt-4 min-[480px]:hidden">
               {SHOW_THEME_TOGGLE && <ThemeButton label={labels.theme} className="min-[375px]:hidden" />}
+              {showAnimationsToggle && (
+                <AnimationsControl
+                  status={animationsStatus}
+                  labels={animationsLabels}
+                  onToggle={toggleAnimations}
+                  className="flex"
+                />
+              )}
               {showAudioToggle && (
                 <AudioControl
                   audioOn={audioOn}
@@ -494,6 +620,11 @@ export function Header({ locale, nav, labels }: Props) {
             </div>
           )}
         </nav>
+      )}
+      {showAnimationsToggle && (
+        <span aria-live="polite" className="sr-only">
+          {animationsAnnouncement}
+        </span>
       )}
     </header>
   );
