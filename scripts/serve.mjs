@@ -25,7 +25,7 @@ function send(res, status, file) {
   createReadStream(file).pipe(res);
 }
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   const path = normalize(join(root, decodeURIComponent(url.pathname)));
   if (!path.startsWith(root)) {
@@ -44,3 +44,11 @@ createServer((req, res) => {
   }
   send(res, 404, join(root, "404.html"));
 }).listen(port, () => console.log(`Serving out/ on http://localhost:${port}`));
+
+function shutdown() {
+  server.closeAllConnections?.();
+  server.close(() => process.exit(0));
+}
+
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

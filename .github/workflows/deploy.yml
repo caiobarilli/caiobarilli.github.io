@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  lint-and-typecheck:
-    name: Lint & Typecheck
+  quality:
+    name: Quality Gates (Lint, Typecheck & Unit)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -28,6 +28,9 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+
+      - name: Instalar poppler-utils (testes ATS do CV)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
 
       - name: Dependências
         run: npm ci
@@ -38,62 +41,17 @@ jobs:
       - name: TypeScript strict typecheck
         run: npm run typecheck
 
-  tests:
-    name: Automated Tests & E2E
-    needs: lint-and-typecheck
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-          cache: npm
-
-      - name: Dependências
-        run: npm ci
-
       - name: Testes unitários (Vitest)
         run: npm test
 
-      - name: Build para E2E
-        env:
-          NEXT_PUBLIC_ASK_LLM_ENABLED: ${{ vars.ASK_LLM_ENABLED || 'false' }}
-        run: npm run build
-
-      - name: Navegador dos testes E2E
-        run: npx playwright install --with-deps chromium
-
-      - name: Testes E2E e acessibilidade
-        env:
-          NEXT_PUBLIC_ASK_LLM_ENABLED: ${{ vars.ASK_LLM_ENABLED || 'false' }}
-        run: npm run test:e2e
-
-  build-and-security:
-    name: Build & Security Scan
-    needs: tests
+  security:
+    name: Security Scan (Trivy)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-          cache: npm
-
-      - name: Dependências
-        run: npm ci
-
-      - name: Build de produção (export estático)
-        env:
-          NEXT_PUBLIC_ASK_LLM_ENABLED: ${{ vars.ASK_LLM_ENABLED || 'false' }}
-        run: npm run build
 
       - name: Análise de segurança (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -105,15 +63,118 @@ jobs:
           exit-code: "1"
           format: table
 
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+  build:
+    name: Build Static Export
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Cache do Next.js
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache
+          key: ${{ runner.os }}-nextjs-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**/*', 'next.config.ts', 'public/**/*') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-nextjs-
+
+      - name: Dependências
+        run: npm ci
+
+      - name: Build de produção (export estático)
+        env:
+          NEXT_PUBLIC_ASK_LLM_ENABLED: ${{ vars.ASK_LLM_ENABLED || 'false' }}
+        run: npm run build
+
+      - name: Compartilhar artefato estático para E2E
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-out
+          path: out
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Preparar artefato do GitHub Pages
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           path: out
 
+  e2e:
+    name: E2E & Accessibility (${{ matrix.project }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Dependências
+        run: npm ci
+
+      - name: Baixar artefato estático do build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-out
+          path: out
+
+      - name: Resolver versão do Playwright
+        id: pw
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache do navegador Chromium (Playwright)
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ steps.pw.outputs.version }}
+
+      - name: Instalar Chromium e dependências de sistema (cache miss)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Instalar dependências de sistema do Chromium (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: Testes E2E e acessibilidade (${{ matrix.project }})
+        env:
+          NEXT_PUBLIC_ASK_LLM_ENABLED: ${{ vars.ASK_LLM_ENABLED || 'false' }}
+        run: npx playwright test --project=${{ matrix.project }}
+
+      - name: Publicar traces e relatório HTML em caso de falha
+        if: ${{ !cancelled() && failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-failure-${{ matrix.project }}
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
   deploy:
     name: Deploy Production (GitHub Pages)
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build-and-security
+    needs: [quality, security, build, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
