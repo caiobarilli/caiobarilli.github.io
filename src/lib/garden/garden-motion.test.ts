@@ -13,10 +13,18 @@ import {
   type GardenStorageAdapter,
 } from "./animation-controller";
 import {
+  buildLeafSwayWeights,
+  computeButterflyWingspanPx,
   computeGardenLayout,
+  computeLeafSwayWeight,
   FALLBACK_SHELF_ASPECT,
+  GARDEN_PLANT_AURA_PALETTES,
+  GARDEN_PLANT_LANDING_ANCHORS,
+  GARDEN_PLANT_POT_TOP_V,
   pickGardenBreakpoint,
   resolveNaturalSpriteSize,
+  resolvePlantAuraBounds,
+  resolvePlantLandingPoint,
 } from "./layout";
 import {
   evaluateGardenMotionPolicy,
@@ -114,6 +122,8 @@ function createMockHandle(
       handle.resumeCalls += 1;
     }),
     setTier: vi.fn(),
+    emitModalDissolve: vi.fn(),
+    setHoveredPlant: vi.fn(),
     destroy: vi.fn(() => {
       handle.destroyCalls += 1;
     }),
@@ -175,6 +185,17 @@ describe("static import & Layer 0 telemetry guards", () => {
       mode: "deny",
       reason: "reason-9",
     });
+  });
+
+  it("places balloon exiting rules in @layer utilities so border-color and box-shadow override Tailwind utilities", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    const utilIdx = css.indexOf("@layer utilities");
+    expect(utilIdx).toBeGreaterThan(-1);
+    const utilSection = css.slice(utilIdx);
+    expect(utilSection).toMatch(/\.balloon-desktop\[data-state="exiting"\]\s*\{[\s\S]*border-color:\s*transparent;/);
+    expect(utilSection).toMatch(/\.balloon-desktop\[data-state="exiting"\]\s*\{[\s\S]*box-shadow:\s*none;/);
+    expect(utilSection).toMatch(/\.balloon-mobile\[data-state="exiting"\]\s*\{[\s\S]*border-color:\s*transparent;/);
+    expect(utilSection).toMatch(/\.balloon-mobile\[data-state="exiting"\]\s*\{[\s\S]*box-shadow:\s*none;/);
   });
 });
 
@@ -355,7 +376,8 @@ describe("evaluateGardenMotionPolicy", () => {
       reason: "slow-page-load",
     });
 
-    // Privacy browser guard: hardwareConcurrency + deviceMemoryGb + network all unknown
+    // Unknown platform hints (Safari, Firefox, privacy browsers) activate by default,
+    // relying on the runtime FPS watchdog to downgrade if needed.
     expect(
       evaluateGardenMotionPolicy(
         makeCapableSnapshot({
@@ -368,12 +390,12 @@ describe("evaluateGardenMotionPolicy", () => {
         "auto",
       ),
     ).toMatchObject({
-      shouldActivate: false,
-      mode: "deny",
-      reason: "blocked-insufficient-signals",
+      shouldActivate: true,
+      mode: "activate",
+      reason: "auto-capable",
     });
 
-    // Zeroed connection hints (downlink === 0 && rtt === 0) yield unknown network
+    // Zeroed connection hints (downlink === 0 && rtt === 0) yield unknown network -> default ON
     expect(
       evaluateGardenMotionPolicy(
         makeCapableSnapshot({
@@ -385,12 +407,12 @@ describe("evaluateGardenMotionPolicy", () => {
         "auto",
       ),
     ).toMatchObject({
-      shouldActivate: false,
-      mode: "deny",
-      reason: "blocked-insufficient-signals",
+      shouldActivate: true,
+      mode: "activate",
+      reason: "auto-capable",
     });
 
-    // back_forward navigation: allowed if network + CPU pass, denied if network unknown
+    // back_forward navigation activates by default even when connection hints are absent
     expect(
       evaluateGardenMotionPolicy(
         makeCapableSnapshot({ navigationType: "back_forward", loadEventEndMs: 0 }),
@@ -409,9 +431,9 @@ describe("evaluateGardenMotionPolicy", () => {
         "auto",
       ),
     ).toMatchObject({
-      shouldActivate: false,
-      mode: "deny",
-      reason: "blocked-insufficient-signals",
+      shouldActivate: true,
+      mode: "activate",
+      reason: "auto-capable",
     });
   });
 
@@ -629,6 +651,118 @@ describe("computeGardenLayout", () => {
     const bromeliaNatural = resolveNaturalSpriteSize(bromelia.imgW, bromelia.imgH, 683, 1024);
     expect(bromeliaNatural.height).toBeGreaterThan(bromelia.imgH * 1.1);
     expect(bromeliaNatural.height).toBeCloseTo(bromelia.imgW * (1024 / 683), 4);
+  });
+
+  it("keeps pot zone vertices strictly zero and applies smoothstep foliage weights for all 14 plants", () => {
+    const plants = GARDEN_ITEMS.filter((item) => !item.decorative && item.kind !== "tablet");
+    expect(plants).toHaveLength(14);
+
+    for (const plant of plants) {
+      const potTopV = GARDEN_PLANT_POT_TOP_V[plant.id];
+      expect(potTopV, `missing calibrated potTopV for ${plant.id}`).toBeDefined();
+      expect(potTopV!).toBeGreaterThan(plant.ref.ft);
+      expect(potTopV!).toBeLessThan(plant.ref.fb);
+
+      const weights = buildLeafSwayWeights(6, 12, plant.ref.ft, potTopV!);
+      expect(weights).toHaveLength(72);
+
+      let prevRowWeight = 1;
+      for (let iy = 0; iy < 12; iy += 1) {
+        const v = iy / 11;
+        const rowWeight = weights[iy * 6]!;
+
+        // Every column in the same row shares the identical vertical weight
+        for (let ix = 0; ix < 6; ix += 1) {
+          expect(weights[iy * 6 + ix]).toBe(rowWeight);
+        }
+
+        if (v >= potTopV!) {
+          expect(rowWeight, `${plant.id} row ${iy} (v=${v.toFixed(3)}) must be immobile`).toBe(0);
+        } else if (v <= plant.ref.ft) {
+          expect(rowWeight, `${plant.id} top row ${iy} must have full sway`).toBe(1);
+        } else {
+          expect(rowWeight).toBeGreaterThan(0);
+          expect(rowWeight).toBeLessThan(1);
+        }
+
+        expect(rowWeight).toBeLessThanOrEqual(prevRowWeight);
+        prevRowWeight = rowWeight;
+      }
+
+      // Pot bottom row (v = 1) must always be strictly zero
+      expect(weights[11 * 6]).toBe(0);
+    }
+
+    expect(computeLeafSwayWeight(0.6, 0.15, 0.6)).toBe(0);
+    expect(computeLeafSwayWeight(0.85, 0.15, 0.6)).toBe(0);
+    expect(computeLeafSwayWeight(0.15, 0.15, 0.6)).toBe(1);
+  });
+
+  it("provides 3-tone botanical aura palettes and landing anchors for all 14 interactive plants", async () => {
+    const plants = GARDEN_ITEMS.filter((item) => !item.decorative && item.kind !== "tablet");
+    expect(plants).toHaveLength(14);
+    expect(Object.keys(GARDEN_PLANT_AURA_PALETTES).sort()).toEqual(
+      plants.map((p) => p.id).sort(),
+    );
+    expect(Object.keys(GARDEN_PLANT_LANDING_ANCHORS).sort()).toEqual(
+      plants.map((p) => p.id).sort(),
+    );
+
+    for (const plant of plants) {
+      const palette = GARDEN_PLANT_AURA_PALETTES[plant.id];
+      expect(palette, `missing aura palette for ${plant.id}`).toBeDefined();
+      expect(palette!).toHaveLength(3);
+      for (const tone of palette!) {
+        expect(Number.isInteger(tone)).toBe(true);
+        expect(tone).toBeGreaterThanOrEqual(0x000000);
+        expect(tone).toBeLessThanOrEqual(0xffffff);
+      }
+      expect(new Set(palette).size).toBe(3);
+    }
+
+    const desktop = computeGardenLayout(
+      { width: 1104, height: 1104 / GARDEN_SHELF_LAYOUT.DESKTOP_ASPECT, aspect: GARDEN_SHELF_LAYOUT.DESKTOP_ASPECT },
+      FALLBACK_SHELF_ASPECT,
+      false,
+    );
+    const mobile = computeGardenLayout(
+      { width: 360, height: 360 / 1.3, aspect: 1.3 },
+      FALLBACK_SHELF_ASPECT,
+      true,
+    );
+
+    const desktopSpan = computeButterflyWingspanPx(desktop);
+    const mobileSpan = computeButterflyWingspanPx(mobile);
+    expect(desktopSpan).toBeGreaterThanOrEqual(48);
+    expect(desktopSpan).toBeLessThanOrEqual(58);
+    expect(mobileSpan).toBeLessThan(desktopSpan);
+    expect(mobileSpan).toBeGreaterThanOrEqual(22);
+
+    const lavanda = desktop.itemsById["lavanda"]!;
+    const lavandaPerch = resolvePlantLandingPoint(lavanda);
+    const lavandaRelY = (lavandaPerch.y - lavanda.contentTop) / lavanda.contentH;
+    expect(lavandaRelY).toBeGreaterThanOrEqual(0.22);
+    expect(lavandaRelY).toBeLessThanOrEqual(0.28);
+
+    for (const plant of plants) {
+      const entry = desktop.itemsById[plant.id]!;
+      const auraBounds = resolvePlantAuraBounds(entry);
+      expect(auraBounds.width).toBeGreaterThan(entry.contentW);
+      expect(auraBounds.height).toBeGreaterThan(entry.contentH * 0.7);
+    }
+
+    const wingLeftMeta = await sharp(
+      join(process.cwd(), "public/images/garden/butterfly-wing-left.webp"),
+    ).metadata();
+    const wingRightMeta = await sharp(
+      join(process.cwd(), "public/images/garden/butterfly-wing-right.webp"),
+    ).metadata();
+    const bodyMeta = await sharp(
+      join(process.cwd(), "public/images/garden/butterfly-body.webp"),
+    ).metadata();
+    expect([wingLeftMeta.width, wingLeftMeta.height]).toEqual([184, 256]);
+    expect([wingRightMeta.width, wingRightMeta.height]).toEqual([184, 256]);
+    expect([bodyMeta.width, bodyMeta.height]).toEqual([116, 256]);
   });
 });
 
@@ -920,5 +1054,123 @@ describe("GardenAnimationEngine & Storage Resilience", () => {
     expect(storage.isBreakerTripped()).toBe(true);
     expect(sink.getSnapshot().counts.fallbacks).toBe(1);
     expect(sink.getSnapshot().counts.errors).toBe(1);
+  });
+
+  it("forwards emitModalDissolve only when active ON and unpaused by visibility or viewport", async () => {
+    const handle = createMockHandle();
+    const storage = createMemoryStorage();
+    const engine = new GardenAnimationEngine({
+      storage,
+      isHomeRoute: () => true,
+      isDocumentHidden: () => false,
+      probeCapabilities: async () => makeCapableSnapshot(),
+      loadStageModule: async () => ({
+        mountGardenPixiStage: async (opts) => {
+          opts.onFirstFrame?.();
+          return handle;
+        },
+      }),
+    });
+
+    const sampleRect = { left: 120, top: 80, width: 360, height: 240, flip: false };
+
+    // No-op before activation ("off")
+    engine.emitModalDissolve(sampleRect);
+    expect(handle.emitModalDissolve).not.toHaveBeenCalled();
+
+    const fakeHost = {} as HTMLElement;
+    const layout = computeGardenLayout(
+      { width: 1000, height: 1000 / 2.177, aspect: 2.177 },
+      FALLBACK_SHELF_ASPECT,
+      false,
+    );
+    engine.registerHost(fakeHost, layout);
+
+    await engine.enable("manual");
+    expect(engine.getStatus()).toBe("on");
+
+    // Active ON + visible -> forwards rect
+    engine.emitModalDissolve(sampleRect);
+    expect(handle.emitModalDissolve).toHaveBeenCalledTimes(1);
+    expect(handle.emitModalDissolve).toHaveBeenCalledWith(sampleRect);
+
+    // Paused by hidden tab -> strict no-op
+    engine.handleVisibilityChange(true);
+    engine.emitModalDissolve(sampleRect);
+    expect(handle.emitModalDissolve).toHaveBeenCalledTimes(1);
+
+    // Tab visible again, but off-viewport -> strict no-op
+    engine.handleVisibilityChange(false);
+    engine.setViewportVisible(false);
+    engine.emitModalDissolve(sampleRect);
+    expect(handle.emitModalDissolve).toHaveBeenCalledTimes(1);
+
+    // Back in viewport -> emits again
+    engine.setViewportVisible(true);
+    engine.emitModalDissolve({ ...sampleRect, flip: true });
+    expect(handle.emitModalDissolve).toHaveBeenCalledTimes(2);
+    expect(handle.emitModalDissolve).toHaveBeenLastCalledWith({ ...sampleRect, flip: true });
+
+    // Disabled -> strict no-op
+    engine.disable({ persist: true });
+    engine.emitModalDissolve(sampleRect);
+    expect(handle.emitModalDissolve).toHaveBeenCalledTimes(2);
+  });
+
+  it("forwards setHoveredPlant only when active ON and unpaused, deduplicating repeats", async () => {
+    const handle = createMockHandle();
+    const engine = new GardenAnimationEngine({
+      storage: createMemoryStorage(),
+      isHomeRoute: () => true,
+      isDocumentHidden: () => false,
+      probeCapabilities: async () => makeCapableSnapshot(),
+      loadStageModule: async () => ({
+        mountGardenPixiStage: async (opts) => {
+          opts.onFirstFrame?.();
+          return handle;
+        },
+      }),
+    });
+
+    // No-op before activation
+    engine.setHoveredPlant("lavanda");
+    expect(handle.setHoveredPlant).not.toHaveBeenCalled();
+
+    const fakeHost = {} as HTMLElement;
+    const layout = computeGardenLayout(
+      { width: 1000, height: 1000 / 2.177, aspect: 2.177 },
+      FALLBACK_SHELF_ASPECT,
+      false,
+    );
+    engine.registerHost(fakeHost, layout);
+
+    await engine.enable("manual");
+    expect(engine.getStatus()).toBe("on");
+
+    // Active ON + visible -> forwards hover transitions and deduplicates repeats
+    engine.setHoveredPlant("lavanda");
+    engine.setHoveredPlant("lavanda");
+    expect(handle.setHoveredPlant).toHaveBeenCalledTimes(1);
+    expect(handle.setHoveredPlant).toHaveBeenLastCalledWith("lavanda");
+
+    engine.setHoveredPlant(null);
+    expect(handle.setHoveredPlant).toHaveBeenCalledTimes(2);
+    expect(handle.setHoveredPlant).toHaveBeenLastCalledWith(null);
+
+    // Paused -> strict no-op
+    engine.handleVisibilityChange(true);
+    engine.setHoveredPlant("girassol");
+    expect(handle.setHoveredPlant).toHaveBeenCalledTimes(2);
+
+    // Disabled -> strict no-op and resets hover tracking for future enable
+    engine.handleVisibilityChange(false);
+    engine.disable({ persist: true });
+    engine.setHoveredPlant("rosa");
+    expect(handle.setHoveredPlant).toHaveBeenCalledTimes(2);
+
+    await engine.enable("manual");
+    engine.setHoveredPlant("rosa");
+    expect(handle.setHoveredPlant).toHaveBeenCalledTimes(3);
+    expect(handle.setHoveredPlant).toHaveBeenLastCalledWith("rosa");
   });
 });

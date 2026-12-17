@@ -100,6 +100,19 @@
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
+/* Custom properties for smooth feathered mask dissolution on desktop balloon exit. */
+@property --balloon-mask-core {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+
+@property --balloon-mask-edge {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 145%;
+}
+
 /* Own rules live in a layer: unlayered CSS beats every layer, utilities included. */
 @layer base {
   body {
@@ -181,25 +194,23 @@
 
   .balloon-desktop {
     opacity: 0;
-    transform: translate3d(var(--balloon-shift-x, -6px), 0, 0) scale(0.985);
+    transform-origin: var(--balloon-origin-x, 0%) 36%;
+    transform: translate3d(var(--balloon-shift-x, -6px), 4px, 0) scale(0.965);
+    --balloon-mask-core: 100%;
+    --balloon-mask-edge: 145%;
     transition:
-      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      opacity 260ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
     will-change: opacity, transform;
   }
 
   .balloon-desktop[data-state="open"] {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
-  }
-
-  .balloon-desktop[data-state="exiting"] {
-    opacity: 0;
-    transform: translate3d(var(--balloon-shift-x, -6px), 0, 0) scale(0.985);
-    transition:
-      opacity 130ms ease-in,
-      transform 130ms ease-in;
-    pointer-events: none;
+    filter: none;
+    mask-image: none;
+    --balloon-mask-core: 100%;
+    --balloon-mask-edge: 145%;
   }
 
   .balloon-desktop[data-state="measuring"] {
@@ -211,30 +222,33 @@
 
   .balloon-mobile {
     opacity: 0;
-    transform: translate3d(0, 20px, 0);
+    transform: translate3d(0, 20px, 0) scale(0.985);
+    --balloon-mask-core: 100%;
+    --balloon-mask-edge: 145%;
     transition:
-      opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
-      transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      opacity 280ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
     will-change: opacity, transform;
   }
 
   .balloon-mobile[data-state="open"] {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: none;
+    mask-image: none;
+    --balloon-mask-core: 100%;
+    --balloon-mask-edge: 145%;
   }
 
-  .balloon-mobile[data-state="exiting"] {
+  .balloon-mobile[data-state="measuring"] {
     opacity: 0;
-    transform: translate3d(0, 16px, 0);
-    transition:
-      opacity 160ms ease-in,
-      transform 180ms ease-in;
     pointer-events: none;
+    transition: none;
   }
 
   .balloon-backdrop {
     opacity: 0;
-    transition: opacity 200ms ease-out;
+    transition: opacity 240ms cubic-bezier(0.16, 1, 0.3, 1);
     will-change: opacity;
   }
 
@@ -244,13 +258,20 @@
 
   .balloon-backdrop[data-state="exiting"] {
     opacity: 0;
-    transition: opacity 160ms ease-in;
+    transition: opacity 290ms cubic-bezier(0.4, 0, 0.2, 1);
     pointer-events: none;
+  }
+
+  .balloon-backdrop[data-state="measuring"] {
+    opacity: 0;
+    pointer-events: none;
+    transition: none;
   }
 
   .garden-connector {
     opacity: 0;
-    transition: opacity 160ms ease-out;
+    transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: opacity;
   }
 
   .garden-connector[data-state="open"] {
@@ -259,7 +280,15 @@
 
   .garden-connector[data-state="exiting"] {
     opacity: 0;
-    transition: opacity 120ms ease-in;
+    filter: blur(2px);
+    transition:
+      opacity 260ms cubic-bezier(0.4, 0, 0.2, 1),
+      filter 260ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .garden-connector[data-state="measuring"] {
+    opacity: 0;
+    transition: none;
   }
 
   .tablet-screen-glow {
@@ -412,6 +441,63 @@
   }
 }
 
+/* Placed in @layer utilities so exiting overrides Tailwind border-line-strong, shadow-xl, and rounded-* utilities. */
+@layer utilities {
+  .balloon-desktop[data-state="exiting"] {
+    opacity: 0;
+    transform: translate3d(var(--balloon-exit-x, -8px), -6px, 0) scale(0.95);
+    border-color: transparent;
+    box-shadow: none;
+    border-radius: 34px;
+    --balloon-mask-core: 0%;
+    --balloon-mask-edge: 0%;
+    mask-image: radial-gradient(
+      ellipse 64% 62% at 50% 48%,
+      #000 var(--balloon-mask-core),
+      transparent var(--balloon-mask-edge)
+    );
+    filter: blur(10px);
+    transition:
+      opacity 340ms cubic-bezier(0.32, 0, 0.2, 1),
+      transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-radius 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 90ms ease-out,
+      box-shadow 90ms ease-out,
+      filter 340ms cubic-bezier(0.32, 0, 0.2, 1),
+      --balloon-mask-core 280ms cubic-bezier(0.32, 0, 0.2, 1),
+      --balloon-mask-edge 340ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: opacity, transform, filter;
+    pointer-events: none;
+  }
+
+  .balloon-mobile[data-state="exiting"] {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.95);
+    border-color: transparent;
+    box-shadow: none;
+    border-radius: 32px;
+    --balloon-mask-core: 0%;
+    --balloon-mask-edge: 0%;
+    mask-image: radial-gradient(
+      ellipse 68% 64% at 50% 50%,
+      #000 var(--balloon-mask-core),
+      transparent var(--balloon-mask-edge)
+    );
+    filter: blur(10px);
+    transition:
+      opacity 290ms cubic-bezier(0.32, 0, 0.2, 1),
+      transform 290ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 80ms ease-out,
+      box-shadow 80ms ease-out,
+      filter 290ms cubic-bezier(0.32, 0, 0.2, 1),
+      --balloon-mask-core 240ms cubic-bezier(0.32, 0, 0.2, 1),
+      --balloon-mask-edge 290ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: opacity, transform, filter;
+    pointer-events: none;
+  }
+}
+
 @keyframes garden-ping {
   0% {
     transform: translate(-50%, -50%) scale(0.35);
@@ -467,5 +553,12 @@
     transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;
+  }
+
+  .balloon-desktop[data-state="exiting"],
+  .balloon-mobile[data-state="exiting"],
+  .garden-connector[data-state="exiting"] {
+    filter: none !important;
+    mask-image: none !important;
   }
 }

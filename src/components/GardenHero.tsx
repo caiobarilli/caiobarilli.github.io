@@ -7,6 +7,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -81,8 +82,8 @@ type ConnectorGeom = {
 type BalloonPhase = "idle" | "measuring" | "open" | "exiting";
 
 const HOVER_CLOSE_DELAY_MS = 240;
-const EXIT_DESKTOP_MS = 140;
-const EXIT_MOBILE_MS = 190;
+const EXIT_DESKTOP_MS = 340;
+const EXIT_MOBILE_MS = 290;
 
 class GardenCanvasErrorBoundary extends Component<
   { resetKey: number; onError: (error: Error) => void; children: ReactNode },
@@ -271,6 +272,7 @@ export function GardenHero({
   const flipRef = useRef<boolean>(false);
   const isMobileRef = useRef<boolean>(false);
   const suppressAutoHoverRef = useRef<boolean>(false);
+  const suppressFocusOpenRef = useRef<boolean>(false);
   const lastPointerPosRef = useRef<{ x: number; y: number } | null>(null);
 
   const [sceneSize, setSceneSize] = useState<SceneSize | null>(null);
@@ -299,6 +301,8 @@ export function GardenHero({
     unregisterHost,
     syncLayout,
     setViewportVisible,
+    emitModalDissolve,
+    setHoveredPlant,
     notifyCanvasError,
   } = useGardenAnimations();
 
@@ -334,7 +338,13 @@ export function GardenHero({
     const id = triggerIdRef.current;
     if (!id) return;
     const btn = sceneRef.current?.querySelector<HTMLButtonElement>(`button[data-plant="${id}"]`);
-    btn?.focus({ preventScroll: true });
+    if (!btn) return;
+    suppressFocusOpenRef.current = true;
+    try {
+      btn.focus({ preventScroll: true });
+    } finally {
+      suppressFocusOpenRef.current = false;
+    }
   }, []);
 
   const closeBalloon = useCallback(
@@ -370,13 +380,28 @@ export function GardenHero({
         return;
       }
 
-      if (prefersReducedMotion()) {
+      const isVisiblyOpen = balloonRef.current?.dataset.state === "open";
+      if (prefersReducedMotion() || !isVisiblyOpen) {
         flipRef.current = false;
         setRenderedId(null);
         setPhase("idle");
         setBalloonPos(null);
         setConnectorGeom(null);
         return;
+      }
+
+      if (balloonRef.current && sceneRef.current) {
+        const bRect = balloonRef.current.getBoundingClientRect();
+        const sRect = sceneRef.current.getBoundingClientRect();
+        if (bRect.width > 0 && bRect.height > 0 && sRect.width > 0 && sRect.height > 0) {
+          emitModalDissolve({
+            left: bRect.left - sRect.left,
+            top: bRect.top - sRect.top,
+            width: bRect.width,
+            height: bRect.height,
+            flip: flipRef.current,
+          });
+        }
       }
 
       setPhase("exiting");
@@ -390,7 +415,14 @@ export function GardenHero({
         setConnectorGeom(null);
       }, duration);
     },
-    [clearBlurTimer, clearCloseTimer, clearEnterRaf, clearExitTimer, restoreFocusToTrigger],
+    [
+      clearBlurTimer,
+      clearCloseTimer,
+      clearEnterRaf,
+      clearExitTimer,
+      emitModalDissolve,
+      restoreFocusToTrigger,
+    ],
   );
 
   const scheduleHoverClose = useCallback(() => {
@@ -495,6 +527,18 @@ export function GardenHero({
     setConnectorGeom(buildConnectorGeom(cx, cy, r, left, left + bw, top, top + bh));
     return true;
   }, []);
+
+  // Notify the PixiJS stage when the pointer hovers an interactive plant so foliage reacts organically.
+  useEffect(() => {
+    const nextPlantId = hoveredId && hoveredId !== "tablet" ? hoveredId : null;
+    setHoveredPlant(nextPlantId);
+  }, [hoveredId, setHoveredPlant]);
+
+  useEffect(() => {
+    return () => {
+      setHoveredPlant(null);
+    };
+  }, [setHoveredPlant]);
 
   // Measure scene dimensions & responsive breakpoint.
   useEffect(() => {
@@ -715,9 +759,10 @@ export function GardenHero({
     };
   }, [openId, isMobileLayout]);
 
-  const computedLayout = sceneSize
-    ? computeGardenLayout(sceneSize, shelfAspect, isMobileLayout)
-    : null;
+  const computedLayout = useMemo(
+    () => (sceneSize ? computeGardenLayout(sceneSize, shelfAspect, isMobileLayout) : null),
+    [sceneSize, shelfAspect, isMobileLayout],
+  );
   const shelfWidthPct = `${GARDEN_SHELF_LAYOUT.SHELF_W * 100}%`;
   const shelfLeftPct = `${GARDEN_SHELF_LAYOUT.SHELF_L * 100}%`;
   const shelfTop1 = computedLayout ? computedLayout.shelf1.top : 0;
@@ -725,6 +770,8 @@ export function GardenHero({
 
   const activeMeta = renderedId ? plants[renderedId] : undefined;
   const balloonDesktopShift = balloonPos?.flip ? "6px" : "-6px";
+  const balloonDesktopOriginX = balloonPos?.flip ? "100%" : "0%";
+  const balloonDesktopExitX = balloonPos?.flip ? "8px" : "-8px";
 
   return (
     <section id="inicio" ref={sectionRef}>
@@ -1069,7 +1116,13 @@ export function GardenHero({
                     if (e.currentTarget.matches(":focus-visible")) {
                       setFocusedId(item.id);
                     }
-                    if (isMobileRef.current || pinnedIdRef.current) return;
+                    if (
+                      suppressFocusOpenRef.current ||
+                      isMobileRef.current ||
+                      pinnedIdRef.current
+                    ) {
+                      return;
+                    }
                     openBalloon(item.id, false);
                   }}
                   onBlur={() => {
@@ -1136,6 +1189,8 @@ export function GardenHero({
                       left: `${balloonPos.left}px`,
                       top: `${balloonPos.top}px`,
                       "--balloon-shift-x": balloonDesktopShift,
+                      "--balloon-origin-x": balloonDesktopOriginX,
+                      "--balloon-exit-x": balloonDesktopExitX,
                     } as CSSProperties)
                   : undefined
               }

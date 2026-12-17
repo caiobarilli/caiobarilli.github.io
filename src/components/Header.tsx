@@ -94,36 +94,69 @@ function AnimationsControl({
         : labels.enable;
 
   const toneClass = isOn
-    ? "border-accent-line text-ink"
-    : isFailed
-      ? "border-error/60 text-error"
-      : "border-line-strong text-muted";
+    ? "border-accent-text bg-accent/35 text-ink hover:bg-accent/50"
+    : isLoading
+      ? "border-accent-text/60 bg-accent/15 text-accent-text"
+      : isFailed
+        ? "border-error/60 bg-error/10 text-error"
+        : "border-line-strong bg-transparent text-muted hover:border-ink/40 hover:text-ink";
 
   return (
     <button
       type="button"
       data-testid="animations-toggle"
+      data-animation-state={status}
       aria-pressed={isOn}
       aria-busy={isLoading || undefined}
       aria-label={label}
       title={label}
       onClick={onToggle}
-      className={`size-11 min-h-11 cursor-pointer items-center justify-center rounded-full border transition-colors hover:text-ink ${toneClass} ${className}`}
+      className={`relative size-11 min-h-11 cursor-pointer items-center justify-center rounded-full border transition-colors ${toneClass} ${className}`}
     >
       {isLoading ? (
         <svg
-          width="15"
-          height="15"
+          width="16"
+          height="16"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="2.25"
           strokeLinecap="round"
           aria-hidden="true"
           className="animate-spin text-accent-text"
         >
-          <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+          <circle cx="12" cy="12" r="9" className="opacity-25" />
+          <path d="M21 12a9 9 0 0 0-9-9" />
         </svg>
+      ) : isOn ? (
+        <>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"
+              fill="currentColor"
+              fillOpacity="0.22"
+            />
+            <path
+              d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"
+              className="text-accent-text"
+              fill="currentColor"
+            />
+          </svg>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full bg-accent-text"
+          />
+        </>
       ) : (
         <svg
           width="16"
@@ -136,8 +169,8 @@ function AnimationsControl({
           strokeLinejoin="round"
           aria-hidden="true"
         >
-          <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
-          <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" />
+          <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" className="opacity-70" />
+          <line x1="4" y1="20" x2="20" y2="4" />
         </svg>
       )}
     </button>

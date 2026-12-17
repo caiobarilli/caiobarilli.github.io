@@ -6,7 +6,7 @@ import {
   installGardenDiagnostics,
   type TelemetrySink,
 } from "@/lib/observability/telemetry";
-import { type GardenComputedLayout } from "./layout";
+import { type GardenComputedLayout, type GardenModalDissolveRect } from "./layout";
 import {
   evaluateGardenMotionPolicy,
   getGardenTestOverrides,
@@ -32,6 +32,8 @@ export type GardenStageHandleLike = {
   pause: () => void;
   resume: () => void;
   setTier: (tier: GardenPerfTier) => void;
+  emitModalDissolve?: (rect: GardenModalDissolveRect) => void;
+  setHoveredPlant?: (id: string | null) => void;
   destroy: () => void;
 };
 
@@ -156,22 +158,11 @@ async function defaultWaitForAutoIdle(isCancelled: () => boolean): Promise<void>
     if (isCancelled()) return;
   }
 
-  if (document.fonts?.ready) {
-    await Promise.race([
-      document.fonts.ready.then(
-        () => undefined,
-        () => undefined,
-      ),
-      new Promise<void>((resolve) => setTimeout(resolve, 2000)),
-    ]);
-    if (isCancelled()) return;
-  }
-
   await new Promise<void>((resolve) => {
     if (typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(() => resolve(), { timeout: 1500 });
+      window.requestIdleCallback(() => resolve(), { timeout: 250 });
     } else {
-      setTimeout(resolve, 80);
+      setTimeout(resolve, 32);
     }
   });
 }
@@ -221,6 +212,7 @@ export class GardenAnimationEngine {
   private stageHandle: GardenStageHandleLike | null = null;
   private viewportVisible = true;
   private documentHidden = false;
+  private hoveredPlantId: string | null = null;
   private autoScheduled = false;
   private deferredAuto = false;
   private pendingManualEnable = false;
@@ -326,6 +318,7 @@ export class GardenAnimationEngine {
     if (host && this.host && host !== this.host) return;
     this.host = null;
     this.layout = null;
+    this.hoveredPlantId = null;
     this.autoScheduled = false;
     this.disable({ persist: false });
   }
@@ -335,11 +328,41 @@ export class GardenAnimationEngine {
     this.stageHandle?.syncLayout(layout);
   }
 
+  setHoveredPlant(id: string | null): void {
+    if (
+      this.disposed ||
+      this.status !== "on" ||
+      this.documentHidden ||
+      !this.viewportVisible ||
+      !this.stageHandle
+    ) {
+      this.hoveredPlantId = null;
+      return;
+    }
+    if (this.hoveredPlantId === id) return;
+    this.hoveredPlantId = id;
+    this.stageHandle.setHoveredPlant?.(id);
+  }
+
+  emitModalDissolve(rect: GardenModalDissolveRect): void {
+    if (
+      this.disposed ||
+      this.status !== "on" ||
+      this.documentHidden ||
+      !this.viewportVisible ||
+      !this.stageHandle
+    ) {
+      return;
+    }
+    this.stageHandle.emitModalDissolve?.(rect);
+  }
+
   setViewportVisible(visible: boolean): void {
     if (this.viewportVisible === visible) return;
     this.viewportVisible = visible;
     if (this.stageHandle && this.status === "on") {
       if (!visible) {
+        this.hoveredPlantId = null;
         this.stageHandle.pause();
       } else if (!this.documentHidden) {
         this.stageHandle.resume();
@@ -356,6 +379,7 @@ export class GardenAnimationEngine {
     this.documentHidden = hidden;
     if (this.stageHandle && this.status === "on") {
       if (hidden) {
+        this.hoveredPlantId = null;
         this.stageHandle.pause();
       } else if (this.viewportVisible) {
         this.stageHandle.resume();
@@ -611,6 +635,7 @@ export class GardenAnimationEngine {
     this.opGeneration += 1;
     this.deferredAuto = false;
     this.pendingManualEnable = false;
+    this.hoveredPlantId = null;
 
     if (persist) {
       this.storage.writePreference("off");
@@ -640,6 +665,7 @@ export class GardenAnimationEngine {
     this.opGeneration += 1;
     this.deferredAuto = false;
     this.pendingManualEnable = false;
+    this.hoveredPlantId = null;
     this.autoScheduled = false;
     this.host = null;
     this.layout = null;
@@ -748,6 +774,16 @@ export function setGardenViewportVisible(visible: boolean): void {
   getEngine().setViewportVisible(visible);
 }
 
+export function emitGardenModalDissolve(rect: GardenModalDissolveRect): void {
+  if (typeof window === "undefined" || !sharedEngine) return;
+  sharedEngine.emitModalDissolve(rect);
+}
+
+export function setGardenHoveredPlant(id: string | null): void {
+  if (typeof window === "undefined" || !sharedEngine) return;
+  sharedEngine.setHoveredPlant(id);
+}
+
 export function notifyGardenCanvasError(reason?: string): void {
   if (typeof window === "undefined" || !sharedEngine) return;
   sharedEngine.notifyCanvasError(reason);
@@ -780,6 +816,8 @@ export function useGardenAnimations() {
     unregisterHost: unregisterGardenStageHost,
     syncLayout: syncGardenStageLayout,
     setViewportVisible: setGardenViewportVisible,
+    emitModalDissolve: emitGardenModalDissolve,
+    setHoveredPlant: setGardenHoveredPlant,
     notifyCanvasError: notifyGardenCanvasError,
   };
 }
