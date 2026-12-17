@@ -1570,6 +1570,32 @@ async function closeMobileNavIfOpen(page: Page, isMobile: boolean) {
   }
 }
 
+function attachGardenErrorCollectors(page: Page) {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  page.on("pageerror", (err) => pageErrors.push(err.message));
+  page.on("response", (res) => {
+    const url = res.url();
+    if (res.status() >= 400 && (/\/images\/garden\//.test(url) || /\/_next\/static\//.test(url))) {
+      consoleErrors.push(`HTTP ${res.status()} ${url}`);
+    }
+  });
+  page.on("console", (msg) => {
+    const text = msg.text();
+    // Ignore Next.js static export RSC prefetch 404s (__PAGE__.txt?_rsc=...) logged by Chromium.
+    if (/Failed to load resource: the server responded with a status of 404/i.test(text)) {
+      return;
+    }
+    if (
+      msg.type() === "error" ||
+      /Missing loaded garden texture|was not found in the Cache|\[Assets\]|\[Cache\]/i.test(text)
+    ) {
+      consoleErrors.push(text);
+    }
+  });
+  return { pageErrors, consoleErrors };
+}
+
 test.describe("garden adaptive animations", () => {
   test("initial OFF state on load downloads zero pixi/gsap chunks and keeps static garden interactive", async ({
     browser,
@@ -1793,8 +1819,7 @@ test.describe("garden adaptive animations", () => {
     const stageChunks = getGardenStageChunkNames();
     expect(stageChunks.size).toBeGreaterThan(0);
 
-    const pageErrors: string[] = [];
-    page.on("pageerror", (err) => pageErrors.push(err.message));
+    const { pageErrors, consoleErrors } = attachGardenErrorCollectors(page);
 
     await page.addInitScript(() => {
       window.__GARDEN_TEST_OVERRIDES__ = {
@@ -1887,21 +1912,30 @@ test.describe("garden adaptive animations", () => {
     expect(await page.evaluate(() => localStorage.getItem("cb-garden-animations"))).toBe("off");
 
     // Re-enable ON -> OFF -> ON cleanly in the same session.
+    const expectedRectCount = isMobile ? 15 : 16;
     await reloadedToggle.click();
     await expect(reloadedToggle).toHaveAttribute("aria-pressed", "true", { timeout: 10000 });
     await expect(page.locator("[data-garden-canvas]")).toHaveCount(1);
     await expect(page.locator("[data-garden-pixi-layer]")).toHaveCSS("opacity", "1");
+    expect(
+      await page.evaluate(() => Object.keys(window.__GARDEN_STAGE_RECTS__ ?? {}).length),
+    ).toBe(expectedRectCount);
 
     await reloadedToggle.click();
     await expect(reloadedToggle).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+    expect(await page.evaluate(() => window.__GARDEN_STAGE_RECTS__)).toBeUndefined();
 
     await reloadedToggle.click();
     await expect(reloadedToggle).toHaveAttribute("aria-pressed", "true", { timeout: 10000 });
     await expect(page.locator("[data-garden-canvas]")).toHaveCount(1);
     await expect(page.locator("[data-garden-pixi-layer]")).toHaveCSS("opacity", "1");
+    expect(
+      await page.evaluate(() => Object.keys(window.__GARDEN_STAGE_RECTS__ ?? {}).length),
+    ).toBe(expectedRectCount);
 
     expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
   });
 
   test("forced ChunkLoadError and forced WEBGL_lose_context fall back cleanly to static garden with zero pageerror", async ({
@@ -2046,5 +2080,854 @@ test.describe("garden adaptive animations", () => {
       expect(Math.abs(pixi!.width - dom.width), `${id} width parity`).toBeLessThanOrEqual(1.5);
       expect(Math.abs(pixi!.height - dom.height), `${id} height parity`).toBeLessThanOrEqual(1.5);
     }
+  });
+
+  test("plant modal close works cleanly with animations OFF and ON (PixiJS + GSAP spores) across desktop and mobile", async ({
+    page,
+    isMobile,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.addInitScript(() => {
+      window.__GARDEN_TEST_OVERRIDES__ = {
+        allowSoftwareWebGL: true,
+        disablePerfWatchdog: true,
+        hardwareConcurrency: 2,
+      };
+    });
+
+    await page.goto("/pt-br/", { waitUntil: "networkidle" });
+    const toggle = await getAnimationsToggle(page, isMobile);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+    await closeMobileNavIfOpen(page, isMobile);
+
+    // 1. Animations OFF: CSS-only organic dissolution without PixiJS canvas.
+    const lavanda = await getPlantAnchorPoint(page, "lavanda");
+    await lavanda.btn.click({ position: { x: lavanda.relX, y: lavanda.relY } });
+    const lavDialog = page.getByRole("dialog", { name: "Lavanda — PHP" });
+    await expect(lavDialog).toBeVisible();
+    await expect(lavDialog).toHaveAttribute("data-state", "open");
+    await expect(lavDialog).toHaveCSS("filter", "none");
+    await expect(lavDialog).toHaveCSS("mask-image", "none");
+
+    await page.keyboard.press("Escape");
+    await expect(lavDialog).toHaveCount(0);
+    await expect(lavanda.btn).toHaveAttribute("aria-expanded", "false");
+
+    // 2. Animations ON: PixiJS canvas + GSAP microparticle dissolution active.
+    const toggleForOn = await getAnimationsToggle(page, isMobile);
+    await toggleForOn.click();
+    await expect(toggleForOn).toHaveAttribute("aria-pressed", "true", { timeout: 10000 });
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(1);
+    await expect(page.locator("[data-garden-pixi-layer]")).toHaveCSS("opacity", "1");
+    await closeMobileNavIfOpen(page, isMobile);
+    await expect(page.locator(".scene img.plant-img").first()).toHaveCSS("opacity", "0");
+
+    await lavanda.btn.click({ position: { x: lavanda.relX, y: lavanda.relY } });
+    await expect(lavDialog).toBeVisible();
+    await expect(lavDialog).toHaveAttribute("data-state", "open");
+    await expect(lavDialog).toHaveCSS("filter", "none");
+    await expect(lavDialog).toHaveCSS("mask-image", "none");
+    await page.keyboard.press("Escape");
+    await expect(lavDialog).toHaveCount(0);
+
+    const girassol = await getPlantAnchorPoint(page, "girassol");
+    const girDialog = page.getByRole("dialog", { name: /^Girassol — / });
+    if (isMobile) {
+      await girassol.btn.click({ position: { x: girassol.relX, y: girassol.relY } });
+      await expect(girDialog).toBeVisible();
+      await expect(girDialog).toHaveAttribute("data-state", "open");
+      await girDialog.getByRole("button", { name: "Fechar cartão" }).click();
+    } else {
+      await page.mouse.move(girassol.x, girassol.y);
+      await expect(girDialog).toBeVisible();
+      await expect(girDialog).toHaveAttribute("data-state", "open");
+      await page.mouse.move(10, 10);
+    }
+    await expect(girDialog).toHaveCount(0);
+
+    // 3. Toggle animations back OFF after dissolution -> clean teardown & static visual parity.
+    const toggleForOff = await getAnimationsToggle(page, isMobile);
+    await toggleForOff.click();
+    await expect(toggleForOff).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+    await expect(page.locator(".scene img.plant-img").first()).toHaveCSS("opacity", "1");
+    await expect(page.locator(".scene img.glass").first()).toHaveCSS("opacity", "1");
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("desktop organic leaf sway with animations ON preserves 14-plant parity, alpha hitboxes, hover reaction, and modals cleanly", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "desktop organic leaf sway test");
+
+    const { pageErrors, consoleErrors } = attachGardenErrorCollectors(page);
+
+    await page.addInitScript(() => {
+      window.__GARDEN_TEST_OVERRIDES__ = {
+        allowSoftwareWebGL: true,
+        disablePerfWatchdog: true,
+        hardwareConcurrency: 2,
+      };
+    });
+
+    await page.goto("/pt-br/", { waitUntil: "networkidle" });
+
+    const beforeData = await page.evaluate(() => {
+      const scene = document.querySelector<HTMLElement>(".garden-scene");
+      if (!scene) return { domRects: {}, buttonBoxes: {} };
+      const sr = scene.getBoundingClientRect();
+      const domRects: Record<string, { x: number; y: number; width: number; height: number }> = {};
+      const buttonBoxes: Record<string, { x: number; y: number; width: number; height: number }> = {};
+      for (const visual of document.querySelectorAll<HTMLElement>("[data-plant-visual]")) {
+        const id = visual.getAttribute("data-plant-visual");
+        const img = visual.querySelector<HTMLImageElement>("img.plant-img");
+        if (!id || !img) continue;
+        const r = img.getBoundingClientRect();
+        domRects[id] = { x: r.left - sr.left, y: r.top - sr.top, width: r.width, height: r.height };
+      }
+      for (const btn of document.querySelectorAll<HTMLElement>("button[data-plant]")) {
+        const id = btn.getAttribute("data-plant");
+        if (!id) continue;
+        const r = btn.getBoundingClientRect();
+        buttonBoxes[id] = { x: r.x, y: r.y, width: r.width, height: r.height };
+      }
+      return { domRects, buttonBoxes };
+    });
+
+    const plantIds = Object.keys(beforeData.domRects);
+    expect(plantIds).toHaveLength(14);
+
+    const toggle = await getAnimationsToggle(page, isMobile);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true", { timeout: 10000 });
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(1);
+    await expect(page.locator("[data-garden-pixi-layer]")).toHaveCSS("opacity", "1");
+
+    // Let MeshPlane foliage sway ticker advance several frames.
+    await page.waitForTimeout(220);
+
+    const pixiRects = await page.evaluate(() => window.__GARDEN_STAGE_RECTS__ ?? {});
+    for (const id of plantIds) {
+      const dom = beforeData.domRects[id]!;
+      const pixi = pixiRects[id];
+      expect(pixi, `missing Pixi rect for ${id}`).toBeDefined();
+      expect(Math.abs(pixi!.x - dom.x), `${id} x parity`).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(pixi!.y - dom.y), `${id} y parity`).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(pixi!.width - dom.width), `${id} width parity`).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(pixi!.height - dom.height), `${id} height parity`).toBeLessThanOrEqual(1.5);
+    }
+
+    // Interactive alpha hitboxes stay geometrically locked while foliage sways.
+    const afterBoxes = await page.evaluate(() => {
+      const out: Record<string, { x: number; y: number; width: number; height: number }> = {};
+      for (const btn of document.querySelectorAll<HTMLElement>("button[data-plant]")) {
+        const id = btn.getAttribute("data-plant");
+        if (!id) continue;
+        const r = btn.getBoundingClientRect();
+        out[id] = { x: r.x, y: r.y, width: r.width, height: r.height };
+      }
+      return out;
+    });
+    expect(afterBoxes).toEqual(beforeData.buttonBoxes);
+
+    // Transparent corner of lavanda must not trigger hover while animations are ON.
+    const lavBox = beforeData.buttonBoxes.lavanda!;
+    const cornerHit = await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.getAttribute("data-plant") ?? null,
+      { x: lavBox.x + 3, y: lavBox.y + 3 },
+    );
+    expect(cornerHit).not.toBe("lavanda");
+    await page.mouse.move(lavBox.x + 3, lavBox.y + 3);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // Hovering lavanda triggers plant foliage spring kick and opens modal cleanly.
+    const lavanda = await getPlantAnchorPoint(page, "lavanda");
+    await page.mouse.move(lavanda.x, lavanda.y);
+    const lavDialog = page.getByRole("dialog", { name: "Lavanda — PHP" });
+    await expect(lavDialog).toBeVisible();
+    await expect(lavDialog).toHaveAttribute("data-state", "open");
+    await page.mouse.move(10, 10);
+    await expect(lavDialog).toHaveCount(0);
+
+    // Clicking bromelia pins modal and Escape closes + restores focus.
+    const bromelia = await getPlantAnchorPoint(page, "bromelia");
+    await page.mouse.click(bromelia.x, bromelia.y);
+    const bromDialog = page.getByRole("dialog", { name: /^Bromélia — / });
+    await expect(bromDialog).toBeVisible();
+    await expect(bromDialog).toHaveAttribute("data-pinned", "true");
+    await page.keyboard.press("Escape");
+    await expect(bromDialog).toHaveCount(0);
+    await expect(bromelia.btn).toBeFocused();
+
+    // Toggle OFF -> ON cleanly with MeshPlane + mipmaps and re-check parity.
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true", { timeout: 10000 });
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(1);
+    const reenabledRects = await page.evaluate(() => window.__GARDEN_STAGE_RECTS__ ?? {});
+    for (const id of plantIds) {
+      expect(reenabledRects[id], `missing Pixi rect after re-enable for ${id}`).toBeDefined();
+    }
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test("butterfly enters and lands initially on lavanda with aura, clears on OFF, and restarts cleanly on ON -> OFF -> ON", async ({
+    page,
+    isMobile,
+  }) => {
+    const { pageErrors, consoleErrors } = attachGardenErrorCollectors(page);
+
+    await page.addInitScript(() => {
+      window.__GARDEN_TEST_OVERRIDES__ = {
+        allowSoftwareWebGL: true,
+        disablePerfWatchdog: true,
+        hardwareConcurrency: 2,
+      };
+    });
+
+    await page.goto("/pt-br/", { waitUntil: "networkidle" });
+    const toggle = await getAnimationsToggle(page, isMobile);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(await page.evaluate(() => window.__GARDEN_BUTTERFLY_STATE__)).toBeUndefined();
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true", { timeout: 10000 });
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(1);
+    await expect(page.locator("[data-garden-pixi-layer]")).toHaveCSS("opacity", "1");
+    await closeMobileNavIfOpen(page, isMobile);
+
+    const earlyState = await page.evaluate(() => window.__GARDEN_BUTTERFLY_STATE__);
+    expect(earlyState?.active).toBe(true);
+    expect(earlyState?.phase === "entering" ? earlyState.targetPlantId : earlyState?.landedPlantId).toBe(
+      "lavanda",
+    );
+
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const s = window.__GARDEN_BUTTERFLY_STATE__;
+            return Boolean(
+              s?.active &&
+                s.phase === "landed" &&
+                s.landedPlantId === "lavanda" &&
+                s.activeAuraPlants.includes("lavanda"),
+            );
+          }),
+        { timeout: 10000 },
+      )
+      .toBe(true);
+
+    // Toggle OFF: tears down stage and clears butterfly debug state.
+    const toggleForOff = await getAnimationsToggle(page, isMobile);
+    await toggleForOff.click();
+    await expect(toggleForOff).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+    expect(await page.evaluate(() => window.__GARDEN_BUTTERFLY_STATE__)).toBeUndefined();
+
+    // Toggle back ON: restarts butterfly & aura cleanly with zero cache/texture errors.
+    await toggleForOff.click();
+    await expect(toggleForOff).toHaveAttribute("aria-pressed", "true", { timeout: 10000 });
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(1);
+    await expect(page.locator("[data-garden-pixi-layer]")).toHaveCSS("opacity", "1");
+    await closeMobileNavIfOpen(page, isMobile);
+
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const s = window.__GARDEN_BUTTERFLY_STATE__;
+            return Boolean(
+              s?.active &&
+                s.phase === "landed" &&
+                s.landedPlantId === "lavanda" &&
+                s.activeAuraPlants.includes("lavanda"),
+            );
+          }),
+        { timeout: 10000 },
+      )
+      .toBe(true);
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test("desktop hover activates plant aura in activeAuraPlants alongside butterfly state and clears on hover exit", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "desktop mouse hover aura test");
+
+    const { pageErrors, consoleErrors } = attachGardenErrorCollectors(page);
+
+    await page.addInitScript(() => {
+      window.__GARDEN_TEST_OVERRIDES__ = {
+        allowSoftwareWebGL: true,
+        disablePerfWatchdog: true,
+        hardwareConcurrency: 2,
+      };
+    });
+
+    await page.goto("/pt-br/", { waitUntil: "networkidle" });
+    const toggle = await getAnimationsToggle(page, isMobile);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true", { timeout: 10000 });
+    await expect(page.locator("[data-garden-pixi-layer]")).toHaveCSS("opacity", "1");
+
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const s = window.__GARDEN_BUTTERFLY_STATE__;
+            return Boolean(
+              s?.active &&
+                s.phase === "landed" &&
+                s.landedPlantId === "lavanda" &&
+                s.activeAuraPlants.includes("lavanda"),
+            );
+          }),
+        { timeout: 10000 },
+      )
+      .toBe(true);
+
+    const bromelia = await getPlantAnchorPoint(page, "bromelia");
+    await page.mouse.move(bromelia.x, bromelia.y);
+
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const s = window.__GARDEN_BUTTERFLY_STATE__;
+            return Boolean(
+              s?.active &&
+                s.activeAuraPlants.includes("bromelia") &&
+                (!s.landedPlantId || s.activeAuraPlants.includes(s.landedPlantId)),
+            );
+          }),
+        { timeout: 5000 },
+      )
+      .toBe(true);
+
+    const stateDuringHover = await page.evaluate(() => window.__GARDEN_BUTTERFLY_STATE__);
+    expect(stateDuringHover?.active).toBe(true);
+    expect(stateDuringHover?.activeAuraPlants).toContain("bromelia");
+    if (stateDuringHover?.landedPlantId) {
+      expect(stateDuringHover.activeAuraPlants).toContain(stateDuringHover.landedPlantId);
+    }
+
+    await page.mouse.move(10, 10);
+    await expect
+      .poll(() => page.evaluate(() => window.__GARDEN_BUTTERFLY_STATE__?.activeAuraPlants ?? []), {
+        timeout: 5000,
+      })
+      .not.toContain("bromelia");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test("prefers-reduced-motion: reduce keeps animations OFF and never activates butterfly or aura automatically", async ({
+    page,
+    isMobile,
+  }) => {
+    const { pageErrors, consoleErrors } = attachGardenErrorCollectors(page);
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      localStorage.setItem("cb-garden-animations", "on");
+      window.__GARDEN_TEST_OVERRIDES__ = {
+        allowSoftwareWebGL: true,
+        hardwareConcurrency: 8,
+        deviceMemoryGb: 8,
+        effectiveType: "4g",
+        downlink: 10,
+        rtt: 50,
+        domInteractiveMs: 300,
+        loadEventEndMs: 500,
+        mainThreadMaxFrameMs: 16,
+        mainThreadMedianFrameMs: 16,
+      };
+    });
+
+    await page.goto("/pt-br/", { waitUntil: "networkidle" });
+    await page.waitForTimeout(900);
+
+    const toggle = await getAnimationsToggle(page, isMobile);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-garden-canvas]")).toHaveCount(0);
+    expect(await page.evaluate(() => window.__GARDEN_BUTTERFLY_STATE__)).toBeUndefined();
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+});
+
+const PLANT_ANCHORS = {
+  lavanda: [0.5259, 0.5472],
+  girassol: [0.5037, 0.2694],
+  rosa: [0.5519, 0.3583],
+  orquidea: [0.437, 0.7083],
+  bromelia: [0.4458, 0.3139],
+  espada: [0.5, 0.7083],
+} as const;
+
+type TrackedBalloonTransition = {
+  kind: "dialog" | "backdrop" | "connector";
+  state: string;
+  pointerEvents?: string;
+  transitionDuration?: string;
+  hasMask?: boolean;
+  settledBorderColor?: string;
+  settledBoxShadow?: string;
+  settledBorderRadius?: string;
+  settledFilter?: string;
+};
+
+async function getPlantAnchorPoint(page: Page, id: keyof typeof PLANT_ANCHORS) {
+  const btn = page.locator(`button[data-plant="${id}"]`);
+  const box = await btn.boundingBox();
+  expect(box, `boundingBox for ${id}`).not.toBeNull();
+  const [ax, ay] = PLANT_ANCHORS[id];
+  return {
+    btn,
+    x: box!.x + box!.width * ax,
+    y: box!.y + box!.height * ay,
+    relX: box!.width * ax,
+    relY: box!.height * ay,
+  };
+}
+
+async function installBalloonTransitionTracker(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      __balloonTransitions?: TrackedBalloonTransition[];
+      __balloonObserver?: MutationObserver;
+    };
+    w.__balloonObserver?.disconnect();
+    w.__balloonTransitions = [];
+
+    const classify = (el: Element): "dialog" | "backdrop" | "connector" | null => {
+      if (el.getAttribute("role") === "dialog") return "dialog";
+      if (el.classList.contains("balloon-backdrop")) return "backdrop";
+      if (el.classList.contains("garden-connector")) return "connector";
+      return null;
+    };
+
+    const record = (el: Element) => {
+      const kind = classify(el);
+      if (!kind) return;
+      const state = el.getAttribute("data-state") ?? "";
+      if (state === "exiting") {
+        const cs = getComputedStyle(el);
+        const maskImage =
+          cs.getPropertyValue("mask-image") ||
+          cs.getPropertyValue("-webkit-mask-image") ||
+          "none";
+        const entry: TrackedBalloonTransition = {
+          kind,
+          state,
+          pointerEvents: cs.pointerEvents,
+          transitionDuration: cs.transitionDuration,
+          hasMask: maskImage !== "none",
+        };
+        w.__balloonTransitions?.push(entry);
+
+        if (kind === "dialog") {
+          const sampleExiting = () => {
+            if (!el.isConnected || el.getAttribute("data-state") !== "exiting") return false;
+            const cur = getComputedStyle(el);
+            entry.settledBorderColor = cur.borderColor;
+            entry.settledBoxShadow = cur.boxShadow;
+            entry.settledBorderRadius = cur.borderRadius;
+            entry.settledFilter = cur.filter;
+            return true;
+          };
+          const tick = () => {
+            if (sampleExiting()) {
+              requestAnimationFrame(tick);
+            }
+          };
+          requestAnimationFrame(tick);
+          window.setTimeout(() => {
+            sampleExiting();
+          }, 140);
+        }
+      } else {
+        w.__balloonTransitions?.push({ kind, state });
+      }
+    };
+
+    const root = document.querySelector(".scene");
+    if (!root) return;
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.type === "attributes" && m.target instanceof Element) {
+          record(m.target);
+        } else if (m.type === "childList") {
+          for (const node of m.addedNodes) {
+            if (node instanceof Element) {
+              record(node);
+            }
+          }
+        }
+      }
+    });
+    observer.observe(root, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-state"],
+    });
+    w.__balloonObserver = observer;
+  });
+}
+
+async function clearTrackedTransitions(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __balloonTransitions?: TrackedBalloonTransition[] };
+    w.__balloonTransitions = [];
+  });
+}
+
+async function getTrackedTransitions(page: Page): Promise<TrackedBalloonTransition[]> {
+  return page.evaluate(() => {
+    const w = window as unknown as { __balloonTransitions?: TrackedBalloonTransition[] };
+    return w.__balloonTransitions ?? [];
+  });
+}
+
+async function waitTwoFrames(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+}
+
+test.describe("garden modal organic dissolution", () => {
+  test("desktop modal transitions smoothly through organic exit on mouse-out, close button, Escape, and scroll auto-close with crisp open text", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "desktop organic dissolution test");
+
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.goto("/pt-br/");
+    await installBalloonTransitionTracker(page);
+
+    const lavanda = await getPlantAnchorPoint(page, "lavanda");
+    const girassol = await getPlantAnchorPoint(page, "girassol");
+    const lavDialog = page.getByRole("dialog", { name: "Lavanda — PHP" });
+    const girDialog = page.getByRole("dialog", { name: /^Girassol — / });
+    const connector = page.locator(".garden-connector");
+
+    // 1. Mouse-out after hover: crisp when open, feathered masked exit, full unmount.
+    await clearTrackedTransitions(page);
+    await page.mouse.move(lavanda.x, lavanda.y);
+    await expect(lavDialog).toBeVisible();
+    await expect(lavDialog).toHaveAttribute("data-state", "open");
+    await expect(lavDialog).toHaveAttribute("data-pinned", "false");
+    await expect(lavDialog).toHaveCSS("opacity", "1");
+    await expect(lavDialog).toHaveCSS("filter", "none");
+    await expect(lavDialog).toHaveCSS("mask-image", "none");
+
+    await page.mouse.move(10, 10);
+    await expect(lavDialog).toHaveCount(0);
+    await expect(connector).toHaveCount(0);
+    await expect(lavanda.btn).toHaveAttribute("aria-expanded", "false");
+
+    let transitions = await getTrackedTransitions(page);
+    const desktopExit = transitions.find((t) => t.kind === "dialog" && t.state === "exiting");
+    expect(desktopExit).toBeDefined();
+    expect(desktopExit?.pointerEvents).toBe("none");
+    expect(desktopExit?.hasMask).toBe(true);
+    expect(desktopExit?.settledBorderColor).toBe("rgba(0, 0, 0, 0)");
+    expect(desktopExit?.settledBoxShadow).toBe("none");
+    expect(desktopExit?.settledFilter).toContain("blur(");
+    expect(parseFloat(desktopExit?.settledBorderRadius ?? "0")).toBeGreaterThan(20);
+    expect(parseFloat(desktopExit?.transitionDuration ?? "0")).toBeGreaterThan(0);
+
+    // 2. Click-pin + close button (×): must restore focus without re-opening via onFocus.
+    await clearTrackedTransitions(page);
+    await page.mouse.click(lavanda.x, lavanda.y);
+    await expect(lavDialog).toBeVisible();
+    await expect(lavDialog).toHaveAttribute("data-state", "open");
+    await expect(lavDialog).toHaveAttribute("data-pinned", "true");
+
+    await lavDialog.getByRole("button", { name: "Fechar cartão" }).click();
+    await expect(lavDialog).toHaveCount(0);
+    await expect(connector).toHaveCount(0);
+    await waitTwoFrames(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(lavanda.btn).toBeFocused();
+    await expect(lavanda.btn).toHaveAttribute("aria-expanded", "false");
+
+    transitions = await getTrackedTransitions(page);
+    expect(transitions.some((t) => t.kind === "dialog" && t.state === "exiting")).toBe(true);
+
+    // 3. Hover (unpinned, focus elsewhere) + Escape: dissolves cleanly without re-opening.
+    await clearTrackedTransitions(page);
+    await page.mouse.move(girassol.x, girassol.y);
+    await expect(girDialog).toBeVisible();
+    await expect(girDialog).toHaveAttribute("data-state", "open");
+    await expect(girDialog).toHaveAttribute("data-pinned", "false");
+
+    await page.keyboard.press("Escape");
+    await expect(girDialog).toHaveCount(0);
+    await expect(connector).toHaveCount(0);
+    await waitTwoFrames(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(girassol.btn).toHaveAttribute("aria-expanded", "false");
+
+    transitions = await getTrackedTransitions(page);
+    expect(transitions.some((t) => t.kind === "dialog" && t.state === "exiting")).toBe(true);
+
+    // 4. Scroll IntersectionObserver auto-close on pinned plant: smooth exit, stays closed on scroll back.
+    await clearTrackedTransitions(page);
+    await page.mouse.click(lavanda.x, lavanda.y);
+    await expect(lavDialog).toBeVisible();
+    await expect(lavDialog).toHaveAttribute("data-state", "open");
+    await expect(lavDialog).toHaveAttribute("data-pinned", "true");
+
+    await page.evaluate(() => {
+      document.getElementById("h-featured")?.scrollIntoView({ behavior: "instant" });
+      window.scrollBy(0, 400);
+    });
+    await expect(lavDialog).toHaveCount(0);
+    await expect(connector).toHaveCount(0);
+
+    transitions = await getTrackedTransitions(page);
+    expect(transitions.some((t) => t.kind === "dialog" && t.state === "exiting")).toBe(true);
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await waitTwoFrames(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(lavanda.btn).toHaveAttribute("aria-expanded", "false");
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("mobile bottom-sheet dissolves smoothly on close button, Escape, and backdrop without leaving modal or backdrop stuck", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.setViewportSize({ width: 390, height: 720 });
+    await page.goto("/pt-br/");
+    await installBalloonTransitionTracker(page);
+
+    const lavanda = await getPlantAnchorPoint(page, "lavanda");
+    const girassol = await getPlantAnchorPoint(page, "girassol");
+    const rosa = await getPlantAnchorPoint(page, "rosa");
+    const backdrop = page.locator(".balloon-backdrop");
+
+    // 1. Close button
+    await clearTrackedTransitions(page);
+    await lavanda.btn.click({ position: { x: lavanda.relX, y: lavanda.relY } });
+    const lavDialog = page.getByRole("dialog", { name: "Lavanda — PHP" });
+    await expect(lavDialog).toBeVisible();
+    await expect(lavDialog).toHaveClass(/is-mobile/);
+    await expect(lavDialog).toHaveAttribute("data-state", "open");
+    await expect(lavDialog).toHaveCSS("filter", "none");
+    await expect(backdrop).toBeVisible();
+
+    await lavDialog.getByRole("button", { name: "Fechar cartão" }).click();
+    await expect(lavDialog).toHaveCount(0);
+    await expect(backdrop).toHaveCount(0);
+    expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe("hidden");
+
+    let transitions = await getTrackedTransitions(page);
+    const mobileExit = transitions.find((t) => t.kind === "dialog" && t.state === "exiting");
+    expect(mobileExit).toBeDefined();
+    expect(mobileExit?.pointerEvents).toBe("none");
+    expect(mobileExit?.hasMask).toBe(true);
+    expect(mobileExit?.settledBorderColor).toBe("rgba(0, 0, 0, 0)");
+    expect(mobileExit?.settledBoxShadow).toBe("none");
+    expect(mobileExit?.settledFilter).toContain("blur(");
+    expect(parseFloat(mobileExit?.settledBorderRadius ?? "0")).toBeGreaterThan(20);
+    expect(
+      transitions.some(
+        (t) => t.kind === "backdrop" && t.state === "exiting" && t.pointerEvents === "none",
+      ),
+    ).toBe(true);
+
+    // 2. Escape
+    await clearTrackedTransitions(page);
+    await girassol.btn.click({ position: { x: girassol.relX, y: girassol.relY } });
+    const girDialog = page.getByRole("dialog", { name: /^Girassol — / });
+    await expect(girDialog).toBeVisible();
+    await expect(girDialog).toHaveAttribute("data-state", "open");
+
+    await page.keyboard.press("Escape");
+    await expect(girDialog).toHaveCount(0);
+    await expect(backdrop).toHaveCount(0);
+    expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe("hidden");
+
+    transitions = await getTrackedTransitions(page);
+    expect(transitions.some((t) => t.kind === "dialog" && t.state === "exiting")).toBe(true);
+    expect(transitions.some((t) => t.kind === "backdrop" && t.state === "exiting")).toBe(true);
+
+    // 3. Backdrop tap
+    await clearTrackedTransitions(page);
+    await rosa.btn.click({ position: { x: rosa.relX, y: rosa.relY } });
+    const rosaDialog = page.getByRole("dialog", { name: /^Rosa do Deserto — / });
+    await expect(rosaDialog).toBeVisible();
+    await expect(rosaDialog).toHaveAttribute("data-state", "open");
+
+    await backdrop.click({ position: { x: 10, y: 10 } });
+    await expect(rosaDialog).toHaveCount(0);
+    await expect(backdrop).toHaveCount(0);
+    expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe("hidden");
+
+    transitions = await getTrackedTransitions(page);
+    expect(transitions.some((t) => t.kind === "dialog" && t.state === "exiting")).toBe(true);
+    expect(transitions.some((t) => t.kind === "backdrop" && t.state === "exiting")).toBe(true);
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("rapid plant switching on desktop (hover sequence, interrupting exit, and sequential click-pin) leaves no stuck dialogs or corrupted state", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "desktop rapid switch test");
+
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.goto("/pt-br/");
+
+    const lavanda = await getPlantAnchorPoint(page, "lavanda");
+    const bromelia = await getPlantAnchorPoint(page, "bromelia");
+    const girassol = await getPlantAnchorPoint(page, "girassol");
+    const espada = await getPlantAnchorPoint(page, "espada");
+
+    // Rapid hover sequence across 4 plants in alternating quadrants so each target
+    // remains unobstructed by the previously opened balloon.
+    await page.mouse.move(lavanda.x, lavanda.y);
+    await page.mouse.move(bromelia.x, bromelia.y);
+    await page.mouse.move(girassol.x, girassol.y);
+    await page.mouse.move(espada.x, espada.y);
+
+    const espadaHoverDialog = page.getByRole("dialog", { name: /^Espada-de-são-jorge — / });
+    await expect(espadaHoverDialog).toBeVisible();
+    await expect(espadaHoverDialog).toHaveAttribute("data-state", "open");
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await expect(espadaHoverDialog).toHaveCSS("filter", "none");
+    await expect(espadaHoverDialog).toHaveCSS("mask-image", "none");
+
+    // Sequential click-pins across multiple plants.
+    await page.mouse.click(lavanda.x, lavanda.y);
+    const lavDialog = page.getByRole("dialog", { name: "Lavanda — PHP" });
+    await expect(lavDialog).toBeVisible();
+    await expect(lavDialog).toHaveAttribute("data-pinned", "true");
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+
+    await page.mouse.click(bromelia.x, bromelia.y);
+    const bromDialog = page.getByRole("dialog", { name: /^Bromélia — / });
+    await expect(bromDialog).toBeVisible();
+    await expect(bromDialog).toHaveAttribute("data-pinned", "true");
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+
+    await page.mouse.click(girassol.x, girassol.y);
+    const girDialog = page.getByRole("dialog", { name: /^Girassol — / });
+    await expect(girDialog).toBeVisible();
+    await expect(girDialog).toHaveAttribute("data-pinned", "true");
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+
+    await page.mouse.click(espada.x, espada.y);
+    const espDialog = page.getByRole("dialog", { name: /^Espada-de-são-jorge — / });
+    await expect(espDialog).toBeVisible();
+    await expect(espDialog).toHaveAttribute("data-pinned", "true");
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+
+    // Interrupt close immediately by clicking another plant before exit finishes.
+    await espDialog.getByRole("button", { name: "Fechar cartão" }).click();
+    await page.mouse.click(lavanda.x, lavanda.y);
+    await expect(lavDialog).toBeVisible();
+    await expect(lavDialog).toHaveAttribute("data-state", "open");
+    await expect(lavDialog).toHaveAttribute("data-pinned", "true");
+    await expect(lavDialog).toHaveCSS("opacity", "1");
+    await expect(lavDialog).toHaveCSS("filter", "none");
+    await expect(lavDialog).toHaveCSS("mask-image", "none");
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(lavanda.btn).toHaveAttribute("aria-expanded", "false");
+    await expect(espada.btn).toHaveAttribute("aria-expanded", "false");
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("prefers-reduced-motion: reduce closes plant modals immediately without entering exiting phase", async ({
+    page,
+    isMobile,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/pt-br/");
+    await installBalloonTransitionTracker(page);
+
+    const lavanda = await getPlantAnchorPoint(page, "lavanda");
+    const lavDialog = page.getByRole("dialog", { name: "Lavanda — PHP" });
+
+    // 1. Escape close skips exiting phase completely.
+    await clearTrackedTransitions(page);
+    await lavanda.btn.click({ position: { x: lavanda.relX, y: lavanda.relY } });
+    await expect(lavDialog).toBeVisible();
+    await expect(lavDialog).toHaveAttribute("data-state", "open");
+
+    await page.keyboard.press("Escape");
+    await expect(lavDialog).toHaveCount(0);
+
+    let transitions = await getTrackedTransitions(page);
+    expect(transitions.filter((t) => t.state === "exiting")).toEqual([]);
+
+    // 2. Close button skips exiting phase completely.
+    await clearTrackedTransitions(page);
+    await lavanda.btn.click({ position: { x: lavanda.relX, y: lavanda.relY } });
+    await expect(lavDialog).toBeVisible();
+    await expect(lavDialog).toHaveAttribute("data-state", "open");
+
+    await lavDialog.getByRole("button", { name: "Fechar cartão" }).click();
+    await expect(lavDialog).toHaveCount(0);
+
+    transitions = await getTrackedTransitions(page);
+    expect(transitions.filter((t) => t.state === "exiting")).toEqual([]);
+
+    // 3. Desktop mouse-out skips exiting phase completely.
+    if (!isMobile) {
+      await clearTrackedTransitions(page);
+      const girassol = await getPlantAnchorPoint(page, "girassol");
+      const girDialog = page.getByRole("dialog", { name: /^Girassol — / });
+      await page.mouse.move(girassol.x, girassol.y);
+      await expect(girDialog).toBeVisible();
+      await expect(girDialog).toHaveAttribute("data-state", "open");
+
+      await page.mouse.move(10, 10);
+      await expect(girDialog).toHaveCount(0);
+
+      transitions = await getTrackedTransitions(page);
+      expect(transitions.filter((t) => t.state === "exiting")).toEqual([]);
+    }
+
+    expect(pageErrors).toEqual([]);
   });
 });

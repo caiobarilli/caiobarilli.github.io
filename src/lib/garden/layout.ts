@@ -29,6 +29,14 @@ export type GardenShelfRect = {
   height: number;
 };
 
+export type GardenModalDissolveRect = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  flip?: boolean;
+};
+
 export type GardenComputedItem = {
   item: GardenItem;
   btnLeft: number;
@@ -55,6 +63,165 @@ export type GardenComputedLayout = {
 
 export const FALLBACK_SHELF_ASPECT = 131 / 2200;
 export const GARDEN_MOBILE_BREAKPOINT_PX = 720;
+export const DEFAULT_PLANT_POT_TOP_V = 0.6;
+
+/**
+ * Calibrated vertical UV coordinate (`v` in `[0, 1]`) where each interactive plant's pot rim
+ * begins in its source artwork. Vertices at or below `potTopV` (`v >= potTopV`) remain strictly
+ * immobile while foliage above gently sways.
+ */
+export const GARDEN_PLANT_POT_TOP_V: Readonly<Record<string, number>> = {
+  lavanda: 0.59,
+  girassol: 0.63,
+  rosa: 0.63,
+  orquidea: 0.67,
+  tomate: 0.625,
+  coleus: 0.63,
+  bromelia: 0.635,
+  morango: 0.55,
+  bordo: 0.59,
+  monstera: 0.63,
+  oregano: 0.54,
+  salvia: 0.585,
+  espada: 0.63,
+  jiboia: 0.32,
+};
+
+/**
+ * Three-tone botanical aura palettes (`0xRRGGBB`) calibrated per interactive plant.
+ */
+export const GARDEN_PLANT_AURA_PALETTES: Readonly<Record<string, readonly [number, number, number]>> =
+  {
+    lavanda: [0x6a4c9c, 0x8e6fd0, 0xb79ced],
+    girassol: [0xc97b06, 0xe8ad0e, 0xf7d23b],
+    rosa: [0xc73e68, 0xe56a88, 0xf29ca8],
+    orquidea: [0xb23882, 0xd463a8, 0xdeb0d8],
+    tomate: [0xcf3218, 0xe85a38, 0x5c8c38],
+    coleus: [0x2442b8, 0x5345c4, 0x9b46c4],
+    bromelia: [0xe33a12, 0xf56e18, 0xf4b626],
+    morango: [0xd42c38, 0xed7c92, 0x5f993c],
+    bordo: [0x6b1028, 0x991d42, 0xc74066],
+    monstera: [0x236e3a, 0x459444, 0x86c449],
+    oregano: [0x466b28, 0x6c8f3d, 0x94ad5a],
+    salvia: [0x4c785c, 0x6f9b7e, 0x96bfa3],
+    espada: [0x1d592c, 0x468542, 0xc7cf3c],
+    jiboia: [0x367a26, 0x61a634, 0xa8db4f],
+  };
+
+export type GardenPlantLandingAnchor = {
+  /** Normalized horizontal coordinate in `[0, 1]` inside the plant's visible bounding box. */
+  mx: number;
+  /** Normalized vertical offset in `[0, 1]` below the top of the plant's visible bounding box. */
+  my: number;
+};
+
+/**
+ * Natural upper-foliage and bloom perch coordinates inside each plant's content box.
+ */
+export const GARDEN_PLANT_LANDING_ANCHORS: Readonly<Record<string, GardenPlantLandingAnchor>> = {
+  lavanda: { mx: 0.51, my: 0.25 },
+  girassol: { mx: 0.5, my: 0.2 },
+  rosa: { mx: 0.5, my: 0.27 },
+  orquidea: { mx: 0.58, my: 0.22 },
+  tomate: { mx: 0.52, my: 0.26 },
+  coleus: { mx: 0.51, my: 0.24 },
+  bromelia: { mx: 0.5, my: 0.24 },
+  morango: { mx: 0.56, my: 0.26 },
+  bordo: { mx: 0.52, my: 0.24 },
+  monstera: { mx: 0.54, my: 0.24 },
+  oregano: { mx: 0.5, my: 0.23 },
+  salvia: { mx: 0.52, my: 0.24 },
+  espada: { mx: 0.52, my: 0.24 },
+  jiboia: { mx: 0.5, my: 0.18 },
+};
+
+const DESKTOP_REFERENCE_WIDTH_PX = 1104;
+const DESKTOP_BUTTERFLY_WINGSPAN_PX = 53;
+const MIN_BUTTERFLY_WINGSPAN_PX = 22;
+const MAX_BUTTERFLY_WINGSPAN_PX = 58;
+
+/**
+ * Computes a proportional butterfly wingspan in CSS pixels from scene width and layout scale.
+ * Yields ~48–58px on desktop and scales proportionally down on tablets and mobile.
+ */
+export function computeButterflyWingspanPx(layout: Pick<GardenComputedLayout, "sceneSize" | "scaleFactor">): number {
+  const widthFactor = Math.min(
+    1.06,
+    Math.max(0.65, Math.pow(Math.max(1, layout.sceneSize.width) / DESKTOP_REFERENCE_WIDTH_PX, 0.45)),
+  );
+  const raw = DESKTOP_BUTTERFLY_WINGSPAN_PX * layout.scaleFactor * widthFactor;
+  return Math.max(MIN_BUTTERFLY_WINGSPAN_PX, Math.min(MAX_BUTTERFLY_WINGSPAN_PX, raw));
+}
+
+/**
+ * Resolves the butterfly landing coordinate in scene space for a computed plant entry.
+ */
+export function resolvePlantLandingPoint(
+  entry: GardenComputedItem,
+  jitterXNorm = 0,
+  jitterYNorm = 0,
+): { x: number; y: number; swayV: number } {
+  const anchor = GARDEN_PLANT_LANDING_ANCHORS[entry.item.id] ?? { mx: 0.5, my: 0.25 };
+  const mx = Math.max(0.18, Math.min(0.82, anchor.mx + jitterXNorm));
+  const my = Math.max(0.1, Math.min(0.45, anchor.my + jitterYNorm));
+  const x = entry.contentLeft + mx * entry.contentW;
+  const y = entry.contentTop + my * entry.contentH;
+  const swayV = entry.item.ref.ft + my * (entry.item.ref.fb - entry.item.ref.ft);
+  return { x, y, swayV };
+}
+
+/**
+ * Computes the organic foliage envelope (`left`, `top`, `width`, `height`) used to spawn ambient
+ * plant aura motes across the crown, sides, and foliage silhouette rather than in a ring.
+ */
+export function resolvePlantAuraBounds(entry: GardenComputedItem): {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+} {
+  const padX = entry.contentW * 0.1;
+  const padTop = entry.contentH * 0.06;
+  const bottomFrac = entry.item.id === "jiboia" || entry.item.id === "morango" ? 0.94 : 0.84;
+  return {
+    left: entry.contentLeft - padX,
+    top: entry.contentTop - padTop,
+    width: entry.contentW + padX * 2,
+    height: entry.contentH * bottomFrac + padTop,
+  };
+}
+
+/**
+ * Computes a smoothstep foliage sway weight in `[0, 1]` for normalized vertical coordinate `v`.
+ * Strictly returns `0` for `v >= potTopV` so pots never move.
+ */
+export function computeLeafSwayWeight(v: number, topV: number, potTopV: number): number {
+  if (v >= potTopV) return 0;
+  if (v <= topV) return 1;
+  const span = Math.max(0.05, potTopV - topV);
+  const t = Math.max(0, Math.min(1, (potTopV - v) / span));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Precomputes per-vertex foliage weights for a `MeshPlane` grid (`verticesX` × `verticesY`).
+ */
+export function buildLeafSwayWeights(
+  verticesX: number,
+  verticesY: number,
+  topV: number,
+  potTopV: number,
+): Float32Array {
+  const total = verticesX * verticesY;
+  const weights = new Float32Array(total);
+  const maxRow = Math.max(1, verticesY - 1);
+  for (let i = 0; i < total; i += 1) {
+    const iy = Math.floor(i / verticesX);
+    const v = iy / maxRow;
+    weights[i] = computeLeafSwayWeight(v, topV, potTopV);
+  }
+  return weights;
+}
 
 /**
  * Mirrors DOM `width: imgW; height: auto` sizing so PixiJS sprites match the rendered

@@ -297,7 +297,10 @@ export function evaluateGardenMotionPolicy(
     return activate("stored-preference-on", false);
   }
 
-  // P5: First-time visitor tri-state capability gate.
+  // P5: First-time visitor capability gate — animations activate by default unless
+  // an explicit hardware, network, timing, or main-thread signal fails. Unknown platform
+  // signals (Safari, Firefox, privacy browsers, back/forward) default to enabled and
+  // rely on the runtime FPS watchdog to downgrade if needed.
   if (signals.hardwareConcurrency === "fail") {
     return deny("low-cpu-cores");
   }
@@ -307,30 +310,9 @@ export function evaluateGardenMotionPolicy(
   if (signals.network === "fail") {
     return deny("slow-network");
   }
-
-  // Privacy browser guard: refuse auto-activation when all three platform signals are hidden.
-  if (
-    signals.hardwareConcurrency === "unknown" &&
-    signals.deviceMemoryGb === "unknown" &&
-    signals.network === "unknown"
-  ) {
-    return deny("blocked-insufficient-signals");
-  }
-
   if (signals.loadTiming === "fail") {
     return deny("slow-page-load");
   }
-
-  const timingAllowed =
-    signals.loadTiming === "pass" ||
-    (signals.loadTiming === "unknown" &&
-      signals.network === "pass" &&
-      signals.hardwareConcurrency === "pass");
-
-  if (!timingAllowed) {
-    return deny("blocked-insufficient-signals");
-  }
-
   if (signals.mainThread === "fail") {
     return deny("main-thread-jank");
   }
@@ -338,10 +320,6 @@ export function evaluateGardenMotionPolicy(
   // P6: Defer auto-activation while tab is hidden or garden hero is scrolled out of view.
   if (snapshot.documentHidden || !snapshot.gardenInViewport) {
     return defer(snapshot.documentHidden ? "document-hidden" : "out-of-viewport");
-  }
-
-  if (signals.mainThread !== "pass") {
-    return deny("main-thread-jank");
   }
 
   return activate("auto-capable", false);
