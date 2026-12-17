@@ -91,12 +91,19 @@ test.describe("home", () => {
       await expect(piteco).toHaveCount(1);
       await expect(piteco).toHaveAttribute("aria-hidden", "true");
 
-      const tablet = scene.locator('[data-plant="tablet"]');
+      const tablet = scene.locator('button[data-garden-tablet="true"]');
+      const mobileTabletCta = hero.getByTestId("garden-tablet-mobile-cta");
       if (isMobile) {
         await expect(tablet).toHaveCount(0);
+        await expect(mobileTabletCta).toBeVisible();
+        const ctaBox = await mobileTabletCta.boundingBox();
+        expect(ctaBox).not.toBeNull();
+        expect(ctaBox!.height).toBeGreaterThanOrEqual(44);
       } else {
         await expect(tablet).toHaveCount(1);
-        await expect(tablet).toHaveAttribute("aria-hidden", "true");
+        await expect(tablet).toHaveAttribute("aria-haspopup", "dialog");
+        await expect(scene.getByTestId("tablet-screen-glow")).toHaveCount(1);
+        await expect(mobileTabletCta).toBeHidden();
       }
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
@@ -289,6 +296,148 @@ test.describe("home", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveClass(/is-mobile/);
     await expect(dialog).toHaveAttribute("aria-modal", "true");
+  });
+
+  test("desktop interactive tablet uses alpha hitbox, glows on hover without opening, opens on click/keyboard with 3 localized tabs, no phone, no PDF link", async ({ page, isMobile }) => {
+    test.skip(isMobile, "desktop tablet interaction test");
+
+    const cases = [
+      {
+        path: "/pt-br/",
+        triggerLabel: "Abrir currículo interativo",
+        tabs: ["Resumo", "Experiência", "Formação"] as const,
+        closeLabel: "Fechar currículo",
+      },
+      {
+        path: "/en/",
+        triggerLabel: "Open interactive résumé",
+        tabs: ["Summary", "Experience", "Education"] as const,
+        closeLabel: "Close résumé",
+      },
+    ];
+
+    for (const c of cases) {
+      await page.goto(c.path);
+      const tabletBtn = page.locator('button[data-garden-tablet="true"]');
+      const tabletVisual = page.locator('[data-tablet-visual="true"]');
+      await expect(tabletBtn).toHaveAttribute("aria-label", c.triggerLabel);
+
+      // Alpha clip-path mask is attached and transparent top-left corner does not hit the tablet.
+      const hasClip = await tabletBtn.evaluate((el) => {
+        const match = getComputedStyle(el).clipPath.match(/url\(["']?#([^"')]+)["']?\)/);
+        return Boolean(match?.[1] && document.getElementById(match[1]));
+      });
+      expect(hasClip).toBe(true);
+
+      const box = await tabletBtn.boundingBox();
+      expect(box).not.toBeNull();
+      const cornerHit = await page.evaluate(
+        ({ x, y }) => document.elementFromPoint(x, y)?.hasAttribute("data-garden-tablet") ?? false,
+        { x: box!.x + 2, y: box!.y + 2 },
+      );
+      expect(cornerHit).toBe(false);
+
+      // Hovering opaque center lights up the subtle screen glow but NEVER opens the modal.
+      const center = { x: box!.x + box!.width * 0.5, y: box!.y + box!.height * 0.5 };
+      await page.mouse.move(center.x, center.y);
+      await expect(tabletVisual).toHaveClass(/is-hovered/);
+      await page.waitForTimeout(200);
+      const dialog = page.getByTestId("resume-tablet-dialog");
+      await expect(dialog).not.toBeVisible();
+
+      // Clicking opens the native <dialog> modal.
+      await page.mouse.click(center.x, center.y);
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("heading", { level: 2, name: "Caio Barilli" })).toBeVisible();
+
+      // No phone number and no /cv/ PDF link inside the tablet modal.
+      await expect(dialog).not.toContainText("93759-9166");
+      await expect(dialog.locator('a[href^="tel:"]')).toHaveCount(0);
+      await expect(dialog.locator('a[href^="/cv/"]')).toHaveCount(0);
+
+      // Verify all 3 tabs and keyboard navigation between them.
+      const tabSummary = dialog.getByRole("tab", { name: c.tabs[0] });
+      const tabExp = dialog.getByRole("tab", { name: c.tabs[1] });
+      const tabEdu = dialog.getByRole("tab", { name: c.tabs[2] });
+      await expect(tabSummary).toHaveAttribute("aria-selected", "true");
+
+      await tabSummary.focus();
+      await page.keyboard.press("ArrowRight");
+      await expect(tabExp).toHaveAttribute("aria-selected", "true");
+      await expect(tabExp).toBeFocused();
+      await expect(dialog.getByRole("tabpanel")).toContainText("KeepCloud");
+
+      await page.keyboard.press("ArrowRight");
+      await expect(tabEdu).toHaveAttribute("aria-selected", "true");
+      await expect(dialog.getByRole("tabpanel")).toContainText("FIAP");
+
+      // Escape closes and restores focus to the tablet trigger.
+      await page.keyboard.press("Escape");
+      await expect(dialog).not.toBeVisible();
+      await expect(tabletBtn).toBeFocused();
+
+      // Keyboard Enter also opens the dialog, and the close button closes it.
+      await page.keyboard.press("Enter");
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: c.closeLabel }).click();
+      await expect(dialog).not.toBeVisible();
+    }
+  });
+
+  test("mobile shows discreet resume trigger below the garden and opens vertical tablet modal", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 720 });
+    await page.goto("/pt-br/");
+
+    await expect(page.locator('button[data-garden-tablet="true"]')).toHaveCount(0);
+    const mobileCta = page.getByTestId("garden-tablet-mobile-cta");
+    await expect(mobileCta).toBeVisible();
+    await expect(mobileCta).toContainText("Ver currículo");
+
+    await mobileCta.click();
+    const dialog = page.getByTestId("resume-tablet-dialog");
+    await expect(dialog).toBeVisible();
+
+    const frameBox = await dialog.locator("> div").boundingBox();
+    expect(frameBox).not.toBeNull();
+    expect(frameBox!.height).toBeGreaterThan(frameBox!.width);
+
+    await dialog.getByRole("tab", { name: "Experiência" }).click();
+    await expect(dialog.getByRole("tabpanel")).toContainText("KeepCloud");
+    await expect(dialog).not.toContainText("93759-9166");
+    await expect(dialog.locator('a[href^="/cv/"]')).toHaveCount(0);
+
+    await dialog.getByRole("button", { name: "Fechar currículo" }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(mobileCta).toBeFocused();
+  });
+
+  test("pinned plant modal closes smoothly when the garden section leaves the viewport and does not reopen on scroll back", async ({ page, isMobile }) => {
+    test.skip(isMobile, "desktop scroll auto-close test");
+    await page.goto("/pt-br/");
+
+    const lavanda = page.locator('button[data-plant="lavanda"]');
+    const box = await lavanda.boundingBox();
+    expect(box).not.toBeNull();
+
+    // Click to pin the plant modal open.
+    await page.mouse.click(box!.x + box!.width * 0.52, box!.y + box!.height * 0.55);
+    const dialog = page.getByRole("dialog", { name: "Lavanda — PHP" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute("data-pinned", "true");
+
+    // Scroll far past the garden section so #inicio leaves the viewport completely.
+    await page.evaluate(() => {
+      const target = document.getElementById("h-featured");
+      target?.scrollIntoView({ behavior: "instant" });
+      window.scrollBy(0, 400);
+    });
+    await expect(dialog).toHaveCount(0);
+
+    // Scroll back to the top of the garden: modal must NOT reopen automatically.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(260);
+    await expect(dialog).toHaveCount(0);
+    await expect(lavanda).toHaveAttribute("aria-expanded", "false");
   });
 
   test("the contact page links each language to its own résumé PDF, above the e-mail row and only once", async ({ page, request }) => {

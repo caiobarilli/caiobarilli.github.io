@@ -22,6 +22,7 @@ export type GardenItem = {
   ar: number;
   potFrac?: number;
   marker?: GardenItemMarker;
+  kind?: "plant" | "tablet";
   decorative?: boolean;
   hideOnMobile?: boolean;
 };
@@ -205,11 +206,10 @@ export const GARDEN_ITEMS: GardenItem[] = [
     img: "/images/garden/tablet.webp",
     shelf: "bottom",
     x: 81,
-    h: 150,
-    dy: 0.16,
-    ref: { ft: 0.25, fb: 0.75, fl: 0.05, fr: 0.95 },
-    ar: 0.6666666666666666,
-    decorative: true,
+    h: 120.36,
+    ref: { ft: 0.1, fb: 0.902, fl: 0.18, fr: 0.821 },
+    ar: 1024 / 683,
+    kind: "tablet",
     hideOnMobile: true,
   },
   {

@@ -44,11 +44,11 @@ function pointInEvenOddPath(px: number, py: number, rings: [number, number][][])
 }
 
 describe("GARDEN_PLANT_HITBOXES", () => {
-  const interactivePlants = GARDEN_ITEMS.filter((item) => !item.decorative);
+  const interactiveItems = GARDEN_ITEMS.filter((item) => !item.decorative);
 
-  it("provides a valid precomputed alpha hitbox for all 14 interactive plants", () => {
-    expect(interactivePlants).toHaveLength(14);
-    for (const plant of interactivePlants) {
+  it("provides a valid precomputed alpha hitbox for all 15 interactive items (14 plants + tablet)", () => {
+    expect(interactiveItems).toHaveLength(15);
+    for (const plant of interactiveItems) {
       const hitbox = GARDEN_PLANT_HITBOXES[plant.id];
       expect(hitbox, `missing hitbox for ${plant.id}`).toBeDefined();
       if (!hitbox) continue;
@@ -74,8 +74,8 @@ describe("GARDEN_PLANT_HITBOXES", () => {
     }
   });
 
-  it("preserves multi-ring cutouts for plants with transparent gaps between leaves", () => {
-    for (const id of ["monstera", "lavanda", "tomate", "jiboia"]) {
+  it("preserves multi-ring cutouts for items with transparent gaps", () => {
+    for (const id of ["monstera", "lavanda", "tomate", "jiboia", "tablet"]) {
       const hitbox = GARDEN_PLANT_HITBOXES[id];
       expect(hitbox, `missing hitbox for ${id}`).toBeDefined();
       if (!hitbox) continue;
@@ -84,8 +84,8 @@ describe("GARDEN_PLANT_HITBOXES", () => {
     }
   });
 
-  it("matches real opaque pixels in each plant artwork alpha channel", async () => {
-    for (const plant of interactivePlants) {
+  it("matches real opaque pixels in each interactive item artwork alpha channel", async () => {
+    for (const plant of interactiveItems) {
       const hitbox = GARDEN_PLANT_HITBOXES[plant.id];
       expect(hitbox, `missing hitbox for ${plant.id}`).toBeDefined();
       if (!hitbox) continue;
