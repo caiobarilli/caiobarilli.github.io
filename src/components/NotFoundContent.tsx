@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useSyncExternalStore } from "react";
-import { Header, type NavItem } from "./Header";
+import { Header, type HeaderLabels, type NavItem } from "./Header";
 
 export type NotFoundCopy = {
   title: string;
@@ -10,7 +10,7 @@ export type NotFoundCopy = {
   home: string;
   projects: string;
   nav: NavItem[];
-  labels: { theme: string; menu: string; lang: string; audioEnable: string; audioDisable: string };
+  labels: HeaderLabels;
 };
 
 type Props = { en: NotFoundCopy; pt: NotFoundCopy };
