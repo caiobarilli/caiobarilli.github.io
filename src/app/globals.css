@@ -262,6 +262,42 @@
     transition: opacity 120ms ease-in;
   }
 
+  .tablet-screen-glow {
+    opacity: 0.24;
+    background: radial-gradient(
+      ellipse 72% 64% at 50% 48%,
+      color-mix(in oklch, var(--accent) 26%, transparent) 0%,
+      color-mix(in oklch, var(--accent) 10%, transparent) 48%,
+      transparent 78%
+    );
+    transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: tablet-ambient-pulse 4.2s ease-in-out infinite;
+  }
+
+  .tablet-visual.is-hovered .tablet-screen-glow,
+  .tablet-visual.is-active .tablet-screen-glow {
+    opacity: 1;
+    animation: none;
+  }
+
+  .tablet-dialog {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.98);
+    transition:
+      opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tablet-dialog[open] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  .tablet-dialog::backdrop {
+    background: var(--scrim);
+    backdrop-filter: blur(3px);
+  }
+
   .audio-slider {
     -webkit-appearance: none;
     appearance: none;
@@ -387,6 +423,16 @@
   }
   100% {
     opacity: 0;
+  }
+}
+
+@keyframes tablet-ambient-pulse {
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+  50% {
+    opacity: 0.38;
   }
 }
 

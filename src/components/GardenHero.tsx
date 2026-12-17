@@ -26,6 +26,11 @@ import {
   playGardenPlantHover,
   playGardenPlantOpen,
 } from "@/lib/audio/controller";
+import {
+  ResumeTabletDialog,
+  type ResumeTabletData,
+  type ResumeTabletLabels,
+} from "@/components/ResumeTabletDialog";
 
 export type GardenPlantMeta = {
   id: string;
@@ -34,12 +39,19 @@ export type GardenPlantMeta = {
   paragraphs: string[];
 };
 
+export type GardenTabletLabels = ResumeTabletLabels & {
+  triggerLabel: string;
+  mobileCta: string;
+};
+
 type Props = {
   title: string;
   text: string;
   ariaLabel: string;
   closeBalloonLabel: string;
   plants: Record<string, GardenPlantMeta>;
+  resume: ResumeTabletData;
+  tabletLabels: GardenTabletLabels;
 };
 
 type SceneSize = {
@@ -161,16 +173,26 @@ function buildConnectorGeom(
   };
 }
 
-export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }: Props) {
+export function GardenHero({
+  title,
+  text,
+  ariaLabel,
+  closeBalloonLabel,
+  plants,
+  resume,
+  tabletLabels,
+}: Props) {
   const uid = useId().replace(/:/g, "");
   const balloonId = `${uid}-balloon`;
   const balloonTitleId = `${uid}-balloon-title`;
 
+  const sectionRef = useRef<HTMLElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const shelfRef = useRef<HTMLImageElement>(null);
   const balloonRef = useRef<HTMLDivElement>(null);
   const balloonBodyRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const tabletTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const closeTimerRef = useRef<number | null>(null);
   const blurTimerRef = useRef<number | null>(null);
@@ -182,6 +204,8 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
   const triggerIdRef = useRef<string | null>(null);
   const flipRef = useRef<boolean>(false);
   const isMobileRef = useRef<boolean>(false);
+  const suppressAutoHoverRef = useRef<boolean>(false);
+  const lastPointerPosRef = useRef<{ x: number; y: number } | null>(null);
 
   const [sceneSize, setSceneSize] = useState<SceneSize | null>(null);
   const [shelfAspect, setShelfAspect] = useState<number>(FALLBACK_SHELF_ASPECT);
@@ -191,6 +215,13 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [tabletSession, setTabletSession] = useState<{ open: boolean; seq: number }>({
+    open: false,
+    seq: 0,
+  });
+  const tabletNextSeqRef = useRef<number>(0);
+  const tabletActiveSeqRef = useRef<number>(0);
+  const tabletOpen = tabletSession.open;
   const [isMobileLayout, setIsMobileLayout] = useState<boolean>(false);
   const [balloonPos, setBalloonPos] = useState<BalloonPos | null>(null);
   const [connectorGeom, setConnectorGeom] = useState<ConnectorGeom | null>(null);
@@ -429,6 +460,75 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
     };
   }, [clearBlurTimer, clearCloseTimer, clearEnterRaf, clearExitTimer]);
 
+  const openTablet = useCallback(
+    (triggerEl: HTMLButtonElement | null) => {
+      if (openIdRef.current) {
+        closeBalloon({ restoreFocus: false });
+      }
+      tabletTriggerRef.current = triggerEl;
+      const nextSeq = tabletNextSeqRef.current + 1;
+      tabletNextSeqRef.current = nextSeq;
+      tabletActiveSeqRef.current = nextSeq;
+      playGardenPlantOpen();
+      setTabletSession({ open: true, seq: nextSeq });
+    },
+    [closeBalloon],
+  );
+
+  const handleTabletClose = useCallback((closedSeq: number) => {
+    // Ignore stale async `close` events from already-closed or superseded open sessions.
+    if (closedSeq === 0 || tabletActiveSeqRef.current !== closedSeq) return;
+    tabletActiveSeqRef.current = 0;
+    playGardenPlantClose();
+    setTabletSession((prev) => (prev.open && prev.seq === closedSeq ? { open: false, seq: prev.seq } : prev));
+    const triggerEl = tabletTriggerRef.current;
+    if (triggerEl && triggerEl.isConnected) {
+      triggerEl.focus({ preventScroll: true });
+    }
+  }, []);
+
+  // Auto-close any open plant modal (including click-pinned) when the garden section leaves the viewport,
+  // and suppress synthetic scroll-induced pointerenter reopening until the user actually moves the pointer or clicks.
+  useEffect(() => {
+    const sectionEl = sectionRef.current;
+    if (!sectionEl || typeof IntersectionObserver === "undefined") return;
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const prev = lastPointerPosRef.current;
+      lastPointerPosRef.current = { x: e.clientX, y: e.clientY };
+      if (!suppressAutoHoverRef.current) return;
+      if (prev && (Math.abs(e.clientX - prev.x) > 1 || Math.abs(e.clientY - prev.y) > 1)) {
+        suppressAutoHoverRef.current = false;
+      }
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        if (!entry.isIntersecting && openIdRef.current !== null) {
+          suppressAutoHoverRef.current = true;
+          setHoveredId(null);
+          setFocusedId(null);
+          const activeEl = document.activeElement;
+          if (activeEl instanceof HTMLElement && sceneRef.current?.contains(activeEl)) {
+            activeEl.blur();
+          }
+          closeBalloon({ restoreFocus: false });
+        }
+      },
+      { threshold: 0 },
+    );
+
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    observer.observe(sectionEl);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      observer.disconnect();
+    };
+  }, [closeBalloon]);
+
   // Global keyboard (Escape + mobile focus trap) and outside click handlers.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -559,7 +659,7 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
   const balloonDesktopShift = balloonPos?.flip ? "6px" : "-6px";
 
   return (
-    <section id="inicio">
+    <section id="inicio" ref={sectionRef}>
       <div className="pt-[clamp(20px,3.4vh,34px)]">
         <h1 className="m-0 max-w-[395px] text-[clamp(27px,3.6vw,42px)] leading-[1.14] font-[650] tracking-[-0.02em] text-ink">
           {title}
@@ -665,10 +765,7 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
                   : GARDEN_SHELF_LAYOUT.SHELF2) * sceneSize.height;
               const contentH = (item.h / 620) * sceneSize.height * scaleFactor;
               const cAspect =
-                item.ar === 1
-                  ? (item.ref.fr - item.ref.fl) / (item.ref.fb - item.ref.ft)
-                  : ((item.ref.fr - item.ref.fl) * (item.ar >= 1 ? 1 : 1752)) /
-                    ((item.ref.fb - item.ref.ft) * (item.ar >= 1 ? 1 : 2336));
+                ((item.ref.fr - item.ref.fl) * item.ar) / (item.ref.fb - item.ref.ft);
               const contentW = contentH * cAspect;
               const imgW = contentW / (item.ref.fr - item.ref.fl);
               const imgH = imgW / item.ar;
@@ -731,6 +828,96 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
                     draggable={false}
                     className="plant-img pointer-events-none absolute inset-0 block h-auto w-full select-none"
                     style={imgWidth ? { width: `${imgWidth}px`, height: "auto" } : undefined}
+                  />
+                </div>
+              );
+            }
+
+            if (item.kind === "tablet") {
+              const isTabletHovered = hoveredId === item.id;
+              const isTabletFocused = focusedId === item.id;
+              const isTabletElevated = tabletOpen || isTabletHovered || isTabletFocused;
+              const hitbox = GARDEN_PLANT_HITBOXES[item.id];
+              const tabletButtonStyle: CSSProperties | undefined = itemStyle
+                ? {
+                    ...itemStyle,
+                    clipPath: hitbox ? `url(#${uid}-hit-${item.id})` : undefined,
+                  }
+                : undefined;
+
+              return (
+                <div key={item.id} className="contents">
+                  <div
+                    aria-hidden="true"
+                    data-tablet-visual="true"
+                    className={`tablet-visual pointer-events-none absolute block ${
+                      tabletOpen
+                        ? "is-active z-[4]"
+                        : isTabletHovered || isTabletFocused
+                          ? "is-hovered z-[3]"
+                          : "z-[2]"
+                    } ${sceneSize ? "opacity-100" : "opacity-0"} ${
+                      isTabletFocused ? "rounded-md outline-2 outline-offset-4 outline-focus" : ""
+                    }`}
+                    style={itemStyle}
+                  >
+                    <div
+                      className={`pointer-events-none relative h-full w-full transition-transform duration-150 ease-out ${
+                        isTabletElevated ? "-translate-y-0.5" : ""
+                      }`}
+                    >
+                      <Image
+                        src={item.img}
+                        alt=""
+                        width={1024}
+                        height={683}
+                        draggable={false}
+                        className="plant-img pointer-events-none absolute inset-0 block h-auto w-full select-none"
+                        style={imgWidth ? { width: `${imgWidth}px`, height: "auto" } : undefined}
+                      />
+                      <span
+                        data-testid="tablet-screen-glow"
+                        className="tablet-screen-glow pointer-events-none absolute rounded-[2px]"
+                        style={{
+                          left: "20.8%",
+                          top: "13.6%",
+                          width: "58.2%",
+                          height: "53%",
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-garden-tablet="true"
+                    aria-label={tabletLabels.triggerLabel}
+                    aria-haspopup="dialog"
+                    aria-expanded={tabletOpen}
+                    onClick={(e) => openTablet(e.currentTarget)}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType !== "mouse") return;
+                      setHoveredId(item.id);
+                      if (!isMobileRef.current) {
+                        playGardenPlantHover();
+                      }
+                    }}
+                    onPointerLeave={(e) => {
+                      if (e.pointerType !== "mouse") return;
+                      setHoveredId((prev) => (prev === item.id ? null : prev));
+                    }}
+                    onFocus={(e) => {
+                      if (e.currentTarget.matches(":focus-visible")) {
+                        setFocusedId(item.id);
+                      }
+                    }}
+                    onBlur={() => {
+                      setFocusedId((prev) => (prev === item.id ? null : prev));
+                    }}
+                    className={`garden-tablet absolute m-0 block cursor-pointer border-0 bg-transparent p-0 outline-none ${
+                      tabletOpen ? "z-[6]" : isTabletHovered ? "z-[5]" : "z-[4]"
+                    } ${sceneSize ? "opacity-100" : "opacity-0"}`}
+                    style={tabletButtonStyle}
                   />
                 </div>
               );
@@ -820,6 +1007,7 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
                   aria-expanded={isActive}
                   aria-controls={isActive ? balloonId : undefined}
                   onClick={() => {
+                    suppressAutoHoverRef.current = false;
                     if (pinnedIdRef.current === item.id) {
                       closeBalloon();
                     } else {
@@ -828,6 +1016,7 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
                   }}
                   onPointerEnter={(e) => {
                     if (e.pointerType !== "mouse") return;
+                    if (suppressAutoHoverRef.current) return;
                     setHoveredId(item.id);
                     if (isMobileRef.current) return;
                     playGardenPlantHover();
@@ -978,7 +1167,44 @@ export function GardenHero({ title, text, ariaLabel, closeBalloonLabel, plants }
             </svg>
           )}
         </div>
+
+        {/* Discreet mobile trigger below the garden (<= 720px) */}
+        <div className="mt-4 flex justify-center min-[721px]:hidden">
+          <button
+            type="button"
+            data-testid="garden-tablet-mobile-cta"
+            aria-haspopup="dialog"
+            aria-expanded={tabletOpen}
+            onClick={(e) => openTablet(e.currentTarget)}
+            className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line-strong bg-surface px-4 font-mono text-[13px] font-medium text-ink transition-colors hover:border-accent-line hover:text-accent-text"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="flex-none text-accent-text"
+            >
+              <rect x="4" y="2.5" width="16" height="19" rx="2.5" />
+              <line x1="10" y1="18" x2="14" y2="18" />
+            </svg>
+            <span>{tabletLabels.mobileCta}</span>
+          </button>
+        </div>
       </div>
+
+      <ResumeTabletDialog
+        open={tabletSession.open}
+        openSeq={tabletSession.seq}
+        onClose={handleTabletClose}
+        data={resume}
+        labels={tabletLabels}
+      />
     </section>
   );
 }

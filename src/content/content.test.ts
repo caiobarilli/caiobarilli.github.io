@@ -92,14 +92,15 @@ describe("Connect MCP ChatGPT subtitle", () => {
 });
 
 describe("garden content", () => {
-  const interactive = GARDEN_ITEMS.filter((item) => !item.decorative);
+  const interactivePlants = GARDEN_ITEMS.filter((item) => !item.decorative && item.kind !== "tablet");
+  const interactiveTablet = GARDEN_ITEMS.filter((item) => item.kind === "tablet");
   const decorative = GARDEN_ITEMS.filter((item) => item.decorative);
 
   it("has 14 interactive plants with non-empty PT and EN content in site.json", () => {
-    expect(interactive).toHaveLength(14);
+    expect(interactivePlants).toHaveLength(14);
     expect(content.gardenPlants).toHaveLength(14);
 
-    for (const item of interactive) {
+    for (const item of interactivePlants) {
       const plant = content.gardenPlants.find((p) => p.id === item.id);
       expect(plant, `missing gardenPlants entry for ${item.id}`).toBeDefined();
       for (const locale of ["pt", "en"] as const) {
@@ -113,8 +114,11 @@ describe("garden content", () => {
     }
   });
 
-  it("marks the 2 decorative items (piteco and tablet) as decorative", () => {
-    expect(decorative.map((d) => d.id)).toEqual(["piteco", "tablet"]);
+  it("marks tablet as interactive (hidden on mobile shelf) and piteco as decorative", () => {
+    expect(interactiveTablet.map((t) => t.id)).toEqual(["tablet"]);
+    expect(interactiveTablet[0]?.decorative).toBeFalsy();
+    expect(interactiveTablet[0]?.hideOnMobile).toBe(true);
+    expect(decorative.map((d) => d.id)).toEqual(["piteco"]);
     for (const item of decorative) {
       expect(item.decorative).toBe(true);
     }

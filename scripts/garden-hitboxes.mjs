@@ -33,6 +33,7 @@ const PLANTS = [
   { id: "oregano", file: "plant-12.webp" },
   { id: "salvia", file: "plant-13.webp" },
   { id: "espada", file: "plant-14.webp" },
+  { id: "tablet", file: "tablet.webp" },
   { id: "jiboia", file: "plant-15.webp" },
 ];
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AskSection } from "@/components/AskSection";
 import { ConnectMcpFab } from "@/components/ConnectMcpFab";
 import { GardenHero, type GardenPlantMeta } from "@/components/GardenHero";
+import type { ResumeTabletData } from "@/components/ResumeTabletDialog";
 import { Shot } from "@/components/Shot";
 import { shotSrc } from "@/content/images";
 import { caseStudyLabel, contentKey, getContent, isLocale, localize, mainProjects, otherProjects, str } from "@/content";
@@ -18,7 +19,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const s = (key: string) => str(locale, key);
-  const { stack, articles, contacts, askQuestions, gardenPlants } = getContent();
+  const { stack, articles, contacts, askQuestions, gardenPlants, experience, earlierExperience, education, courses } = getContent();
   const plantsMap: Record<string, GardenPlantMeta> = Object.fromEntries(
     gardenPlants.map((p) => [
       p.id,
@@ -30,6 +31,48 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
       },
     ]),
   );
+  const resumeData: ResumeTabletData = {
+    name: "Caio Barilli",
+    role: s("cvTitle"),
+    location: s("cvLocation"),
+    summary: s("cvSummary"),
+    skills: s("cvSkills")
+      .split(" · ")
+      .map((item) => item.trim())
+      .filter(Boolean),
+    contacts: contacts
+      .filter((c) => !c.pending && !c.url.startsWith("tel:"))
+      .map((c) => ({ label: c.label, handle: c.handle, url: c.url })),
+    experience: experience.map((e) => ({
+      period: localize(e.period, locale),
+      role: localize(e.role, locale),
+      companyName: e.company.name,
+      companyUrl: e.company.url,
+      kind: localize(e.kind, locale),
+      summary: e.summary ? localize(e.summary, locale) : undefined,
+      highlights: e.highlights?.map((h) => localize(h, locale)),
+      keys: e.keys,
+    })),
+    earlierExperience: earlierExperience.map((e) => ({
+      role: localize(e.role, locale),
+      company: e.company ? localize(e.company, locale) : undefined,
+      period: e.period,
+      note: e.note ? localize(e.note, locale) : undefined,
+    })),
+    education: education.map((ed) => ({
+      period: ed.period,
+      title: localize(ed.title, locale),
+      school: localize(ed.school, locale),
+      status: ed.status ? localize(ed.status, locale) : undefined,
+    })),
+    courses: courses.map((c) => ({
+      name: localize(c.name, locale),
+      url: c.url,
+      issuer: c.issuer,
+      date: c.date ? localize(c.date, locale) : undefined,
+      linkLabel: s(c.certificate ? "certificateLink" : "courseLink"),
+    })),
+  };
   const localizedQuestions = askQuestions.map((q) => localize(q.text, locale));
   const email = contacts.find((c) => c.url.startsWith("mailto:"));
   const medium = contacts.find((c) => c.label === "Medium" && !c.pending);
@@ -46,6 +89,20 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           ariaLabel={s("gardenAriaLabel")}
           closeBalloonLabel={s("gardenCloseBalloon")}
           plants={plantsMap}
+          resume={resumeData}
+          tabletLabels={{
+            triggerLabel: s("gardenTabletLabel"),
+            mobileCta: s("gardenTabletMobileCta"),
+            dialogAria: s("gardenTabletLabel"),
+            close: s("gardenTabletClose"),
+            tabsAria: s("gardenTabletTabsAria"),
+            summaryTab: s("cvSummaryTitle"),
+            skillsTitle: s("cvSkillsTitle"),
+            experienceTab: s("expTitle"),
+            earlierTitle: s("earlierTitle"),
+            educationTab: s("eduTitle"),
+            coursesTitle: s("coursesTitle"),
+          }}
         />
 
         <AskSection
