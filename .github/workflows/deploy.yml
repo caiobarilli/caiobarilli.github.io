@@ -92,7 +92,41 @@ jobs:
       - name: Build de produção (export estático)
         env:
           NEXT_PUBLIC_ASK_LLM_ENABLED: ${{ vars.ASK_LLM_ENABLED || 'false' }}
+          GENERATE_SOURCEMAPS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          NEXT_PUBLIC_FARO_APP_VERSION: ${{ github.sha }}
         run: npm run build
+
+      - name: Enviar source maps para o Grafana Faro
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          FARO_SOURCEMAP_API_KEY: ${{ secrets.FARO_SOURCEMAP_API_KEY }}
+          FARO_BUNDLE_ID: ${{ github.sha }}
+        run: |
+          if [ -z "${FARO_SOURCEMAP_API_KEY:-}" ]; then
+            echo "FARO_SOURCEMAP_API_KEY indisponível; pulando upload de source maps."
+            exit 0
+          fi
+          npx --no-install faro-cli upload \
+            --endpoint "https://faro-api-prod-sa-east-1.grafana.net/faro/api/v1" \
+            --app-id "1938" \
+            --stack-id "1971685" \
+            --app-name "portfolio" \
+            --bundle-id "$FARO_BUNDLE_ID" \
+            --output-path "./out" \
+            --recursive \
+            --gzip-contents \
+            --gzip-payload
+
+      - name: Remover source maps de out/ e validar ausência antes dos artefatos
+        run: |
+          find out -type f -name '*.map' -delete
+          remaining="$(find out -type f -name '*.map')"
+          if [ -n "$remaining" ]; then
+            echo "Erro: arquivos .map ainda presentes em out/:"
+            echo "$remaining"
+            exit 1
+          fi
+          echo "Verificado: 0 arquivos .map em out/."
 
       - name: Compartilhar artefato estático para E2E
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
