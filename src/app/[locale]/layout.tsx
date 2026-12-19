@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Footer } from "@/components/Footer";
 import { Header, type NavItem } from "@/components/Header";
+import { ObservabilityInit } from "@/components/ObservabilityInit";
 import { ThemeScript } from "@/components/ThemeScript";
 import { ThemeSync } from "@/components/ThemeSync";
 import { isLocale, navLabel, str } from "@/content";
@@ -57,6 +58,7 @@ export default async function LocaleLayout({
         <ThemeScript />
       </head>
       <body className="min-h-screen">
+        <ObservabilityInit />
         <ThemeSync />
         <a
           href="#main"

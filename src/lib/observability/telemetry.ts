@@ -123,6 +123,7 @@ export class LocalRingBufferSink implements TelemetrySink {
   private readonly capacity: number;
   private readonly buffer: TelemetryEntry[] = [];
   private readonly now: () => number;
+  private readonly subscribers = new Set<TelemetrySink>();
 
   constructor(options?: { capacity?: number; now?: () => number }) {
     const requested = options?.capacity ?? DEFAULT_RING_CAPACITY;
@@ -137,12 +138,26 @@ export class LocalRingBufferSink implements TelemetrySink {
     this.buffer.push(entry);
   }
 
+  subscribe(sink: TelemetrySink): () => void {
+    this.subscribers.add(sink);
+    return () => {
+      this.subscribers.delete(sink);
+    };
+  }
+
   track(event: TelemetryEvent): void {
     this.pushEntry({
       kind: "event",
       timestamp: this.now(),
       event: { ...event },
     });
+    for (const subscriber of this.subscribers) {
+      try {
+        subscriber.track(event);
+      } catch {
+        // Never let a Layer 1 subscriber break Layer 0 diagnostics.
+      }
+    }
   }
 
   captureError(error: unknown, context?: TelemetryContext): void {
@@ -151,6 +166,13 @@ export class LocalRingBufferSink implements TelemetrySink {
       timestamp: this.now(),
       error: normalizeError(error, context),
     });
+    for (const subscriber of this.subscribers) {
+      try {
+        subscriber.captureError(error, context);
+      } catch {
+        // Never let a Layer 1 subscriber break Layer 0 diagnostics.
+      }
+    }
   }
 
   clear(): void {
