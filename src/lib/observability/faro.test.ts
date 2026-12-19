@@ -4,7 +4,9 @@ import {
   createFaroTelemetrySink,
   FARO_ALLOWED_ORIGIN,
   FARO_APP_NAME,
+  FARO_BUNDLE_ID_GLOBAL_KEY,
   FARO_COLLECTOR_URL,
+  getFaroAppVersion,
   getFaroInstance,
   initFaro,
   sanitizeFaroItem,
@@ -14,12 +16,21 @@ import {
 import { LocalRingBufferSink } from "./telemetry";
 
 describe("Faro Layer 1 observability", () => {
-  it("exports expected production origin, collector URL, and app name", () => {
+  it("exports expected production origin, collector URL, app name, and bundle ID global key", () => {
     expect(FARO_ALLOWED_ORIGIN).toBe("https://caiobarilli.github.io");
     expect(FARO_COLLECTOR_URL).toBe(
       "https://faro-collector-prod-sa-east-1.grafana.net/collect/5ea11ff19ce74e77d311768f98ab2e21",
     );
     expect(FARO_APP_NAME).toBe("portfolio");
+    expect(FARO_BUNDLE_ID_GLOBAL_KEY).toBe("__faroBundleId_portfolio");
+  });
+
+  it("resolves NEXT_PUBLIC_FARO_APP_VERSION safely and omits blank values", () => {
+    expect(getFaroAppVersion(undefined)).toBeUndefined();
+    expect(getFaroAppVersion("")).toBeUndefined();
+    expect(getFaroAppVersion("   ")).toBeUndefined();
+    expect(getFaroAppVersion("a1b2c3d4e5f6")).toBe("a1b2c3d4e5f6");
+    expect(getFaroAppVersion("  9f8e7d6c  ")).toBe("9f8e7d6c");
   });
 
   it("enables Faro strictly on the production origin", () => {

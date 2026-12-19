@@ -12,10 +12,22 @@ export const FARO_ALLOWED_ORIGIN = "https://caiobarilli.github.io";
 export const FARO_COLLECTOR_URL =
   "https://faro-collector-prod-sa-east-1.grafana.net/collect/5ea11ff19ce74e77d311768f98ab2e21";
 export const FARO_APP_NAME = "portfolio";
+export const FARO_BUNDLE_ID_GLOBAL_KEY = `__faroBundleId_${FARO_APP_NAME}`;
 
 const URL_ATTRIBUTE_KEYS = new Set(["url", "page_url", "href", "referrer", "location"]);
 
 let faroInstance: Faro | null = null;
+
+/**
+ * Resolves the public app version injected at build time for source-map correlation.
+ * Returns undefined when unset or blank so local builds omit version/bundleId cleanly.
+ */
+export function getFaroAppVersion(
+  rawVersion: string | undefined = process.env.NEXT_PUBLIC_FARO_APP_VERSION,
+): string | undefined {
+  const trimmed = rawVersion?.trim();
+  return trimmed ? trimmed : undefined;
+}
 
 /**
  * Returns true only for the exact production GitHub Pages origin.
@@ -91,11 +103,17 @@ export function initFaro(): Faro | null {
   if (!shouldEnableFaro()) return null;
 
   try {
+    const appVersion = getFaroAppVersion();
+    if (appVersion) {
+      (globalThis as Record<string, unknown>)[FARO_BUNDLE_ID_GLOBAL_KEY] = appVersion;
+    }
+
     faroInstance = initializeFaro({
       url: FARO_COLLECTOR_URL,
       app: {
         name: FARO_APP_NAME,
         environment: "production",
+        ...(appVersion ? { version: appVersion } : {}),
       },
       sessionTracking: {
         enabled: true,
